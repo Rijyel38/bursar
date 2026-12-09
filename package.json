@@ -17,7 +17,8 @@
     "agent:keygen": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts keygen",
     "report": "node --env-file-if-exists=.env --import tsx src/cli/report.ts",
     "serve": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
-    "start": "node --env-file-if-exists=.env --import tsx src/server/index.ts"
+    "start": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
+    "test-token": "node --env-file-if-exists=.env --import tsx src/spike/test-token.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
