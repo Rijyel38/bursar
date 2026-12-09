@@ -4,6 +4,7 @@
 //   npm run squads -- info                   show balances, the multisig creation fee, and state
 //   npm run squads -- create                 create the 2-of-3 multisig (agent pays)
 //   npm run squads -- draft-transfer [sol]   vault transaction + DRAFT proposal: vault -> invoice address
+//   npm run squads -- draft-proposal <index> DRAFT proposal for a vault transaction that already exists
 //   npm run squads -- activate <index>       activate a draft so signers can vote
 //   npm run squads -- status <index>         show a proposal's status and votes
 //   npm run squads -- execute <index>        execute an approved proposal
@@ -16,7 +17,9 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
+  TransactionInstruction,
   TransactionMessage,
+  VersionedTransaction,
 } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import { loadConfig } from "../config.js";
@@ -157,31 +160,61 @@ async function draftTransfer() {
     instructions: [SystemProgram.transfer({ fromPubkey: vaultPda, toPubkey: invoice, lamports })],
   });
 
-  const createSig = await multisig.rpc.vaultTransactionCreate({
-    connection,
-    feePayer: agent,
-    multisigPda,
-    transactionIndex,
-    creator: agent.publicKey,
-    vaultIndex: 0,
-    ephemeralSigners: 0,
-    transactionMessage: message,
-    memo: `Bursar test: pay ${sol(lamports)} to the invoice address`,
-  });
-  await connection.confirmTransaction(createSig, "confirmed");
-  console.log("Vault transaction created, index", transactionIndex.toString(), explorer(createSig));
-
-  const proposalSig = await multisig.rpc.proposalCreate({
-    connection,
-    feePayer: agent,
-    creator: agent,
-    multisigPda,
-    transactionIndex,
-    isDraft: true,
-  });
-  await connection.confirmTransaction(proposalSig, "confirmed");
-  console.log("Draft proposal created", explorer(proposalSig));
+  // Both instructions go in ONE transaction, so the proposal can never be created
+  // against an RPC node that has not yet seen the vault transaction.
+  const signature = await sendInstructions(agent, [
+    multisig.instructions.vaultTransactionCreate({
+      multisigPda,
+      transactionIndex,
+      creator: agent.publicKey,
+      vaultIndex: 0,
+      ephemeralSigners: 0,
+      transactionMessage: message,
+      memo: `Bursar test: pay ${sol(lamports)} to the invoice address`,
+    }),
+    multisig.instructions.proposalCreate({
+      multisigPda,
+      creator: agent.publicKey,
+      transactionIndex,
+      isDraft: true,
+    }),
+  ]);
+  console.log("Vault transaction and draft proposal created, index", transactionIndex.toString(), explorer(signature));
   console.log(`Next: npm run squads -- activate ${transactionIndex}`);
+}
+
+/** Creates a draft proposal for a vault transaction that already exists. */
+async function draftProposal() {
+  const agent = loadKeypair(config.agentKeypairPath);
+  const multisigPda = savedMultisig();
+  const transactionIndex = parseIndex(arg);
+  const signature = await sendInstructions(agent, [
+    multisig.instructions.proposalCreate({
+      multisigPda,
+      creator: agent.publicKey,
+      transactionIndex,
+      isDraft: true,
+    }),
+  ]);
+  console.log("Draft proposal created for index", transactionIndex.toString(), explorer(signature));
+  console.log(`Next: npm run squads -- activate ${transactionIndex}`);
+}
+
+/** Sends instructions as one transaction paid and signed by `payer`, and waits for confirmation. */
+async function sendInstructions(payer: Keypair, instructions: TransactionInstruction[]): Promise<string> {
+  const latest = await connection.getLatestBlockhash();
+  const tx = new VersionedTransaction(
+    new TransactionMessage({
+      payerKey: payer.publicKey,
+      recentBlockhash: latest.blockhash,
+      instructions,
+    }).compileToV0Message(),
+  );
+  tx.sign([payer]);
+  const signature = await connection.sendTransaction(tx);
+  const result = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
+  if (result.value.err) throw new Error(`Transaction failed: ${JSON.stringify(result.value.err)} ${explorer(signature)}`);
+  return signature;
 }
 
 async function activate() {
@@ -231,6 +264,7 @@ const commands: Record<string, () => Promise<void>> = {
   info,
   create,
   "draft-transfer": draftTransfer,
+  "draft-proposal": draftProposal,
   activate,
   status,
   execute,
