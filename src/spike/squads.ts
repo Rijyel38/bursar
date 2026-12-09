@@ -5,13 +5,17 @@
 //   npm run squads -- create                 create the 2-of-3 multisig (agent pays)
 //   npm run squads -- draft-transfer [sol]   vault transaction + DRAFT proposal: vault -> invoice address
 //   npm run squads -- draft-proposal <index> DRAFT proposal for a vault transaction that already exists
+//   npm run squads -- simulate-swap [sol]    quote, price-check and simulate SOL -> USDC from the vault (sends nothing)
+//   npm run squads -- draft-swap [sol]       the same checks, then vault transaction + DRAFT proposal
 //   npm run squads -- activate <index>       activate a draft so signers can vote
 //   npm run squads -- status <index>         show a proposal's status and votes
 //   npm run squads -- execute <index>        execute an approved proposal
 //
 // Members: two human signers with every permission, and the agent with Initiate + Execute only.
 // The agent is never given Vote.
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
+  ComputeBudgetProgram,
   Connection,
   Keypair,
   LAMPORTS_PER_SOL,
@@ -22,11 +26,18 @@ import {
   VersionedTransaction,
 } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
+import { deviationPercent, getAggregatedPriceUsd } from "../coingecko/price.js";
 import { loadConfig } from "../config.js";
+import { buildSwap, SOL_MINT, USDC_MINT } from "../solana/jupiter.js";
 import { loadKeypair, loadOrCreateKeypair } from "../solana/keys.js";
 import { readState, writeState } from "../solana/state.js";
 
 const { Permission, Permissions } = multisig.types;
+
+/** Solana's limit on a serialized transaction. */
+const MAX_TRANSACTION_BYTES = 1232;
+/** A swap is refused if its quote is this far below Coingecko's aggregated price. */
+const MAX_PRICE_SHORTFALL_PERCENT = 2;
 
 function requiredAddress(name: string): PublicKey {
   const value = process.env[name];
@@ -183,6 +194,151 @@ async function draftTransfer() {
   console.log(`Next: npm run squads -- activate ${transactionIndex}`);
 }
 
+/**
+ * Builds a SOL -> USDC swap for the vault and checks it, without changing anything onchain:
+ * the quote is compared with Coingecko's aggregated price, and the swap is simulated
+ * with the vault as the seller.
+ */
+async function prepareSwap() {
+  const multisigPda = savedMultisig();
+  const [vaultPda] = multisig.getVaultPda({ multisigPda, index: 0 });
+  const lamports = BigInt(Math.round(Number(arg ?? "0.05") * LAMPORTS_PER_SOL));
+
+  const swap = await buildSwap({
+    apiKey: config.jupiterApiKey,
+    inputMint: SOL_MINT,
+    outputMint: USDC_MINT,
+    amount: lamports,
+    taker: vaultPda,
+    slippageBps: 150,
+    maxAccounts: 20,
+  });
+  const solIn = Number(swap.inAmount) / LAMPORTS_PER_SOL;
+  const usdcOut = Number(swap.outAmount) / 1e6;
+  const minUsdcOut = Number(swap.minOutAmount) / 1e6;
+  console.log(`Quote: ${solIn} SOL -> ${usdcOut} USDC (at least ${minUsdcOut}) via ${swap.route}`);
+
+  // Sanity check against Coingecko's aggregated SOL price.
+  if (!config.coingeckoApiKey) throw new Error("COINGECKO_API_KEY is required for the price check");
+  const reference = await getAggregatedPriceUsd(config.coingeckoApiKey, "solana");
+  const quotedPrice = usdcOut / solIn;
+  const deviation = deviationPercent(quotedPrice, reference.usd);
+  console.log(
+    `Price check: quote $${quotedPrice.toFixed(4)} per SOL, Coingecko $${reference.usd} (${deviation.toFixed(2)}%)`,
+  );
+  if (deviation < -MAX_PRICE_SHORTFALL_PERCENT) {
+    throw new Error(`Refusing: the quote is more than ${MAX_PRICE_SHORTFALL_PERCENT}% below Coingecko's price.`);
+  }
+
+  // Simulate the bare swap with the vault as payer and signer. Signatures are not checked,
+  // so this proves the instructions work from the vault before anyone is asked to approve.
+  const usdcAccount = getAssociatedTokenAddressSync(new PublicKey(USDC_MINT), vaultPda, true);
+  const simulationTx = new VersionedTransaction(
+    new TransactionMessage({
+      payerKey: vaultPda,
+      recentBlockhash: (await connection.getLatestBlockhash()).blockhash,
+      instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 }), ...swap.instructions],
+    }).compileToV0Message(swap.lookupTables),
+  );
+  const simulation = await connection.simulateTransaction(simulationTx, {
+    sigVerify: false,
+    replaceRecentBlockhash: true,
+    accounts: { encoding: "base64", addresses: [usdcAccount.toBase58()] },
+  });
+  if (simulation.value.err) {
+    console.error((simulation.value.logs ?? []).slice(-12).join("\n"));
+    throw new Error(`Swap simulation failed: ${JSON.stringify(simulation.value.err)}`);
+  }
+  const usdcAccountData = simulation.value.accounts?.[0]?.data?.[0];
+  const usdcAfter = usdcAccountData
+    ? Number(Buffer.from(usdcAccountData, "base64").readBigUInt64LE(64)) / 1e6
+    : undefined;
+  console.log(
+    `Simulation ok: ${simulation.value.unitsConsumed} compute units; vault USDC balance after: ${usdcAfter ?? "unknown"}`,
+  );
+
+  return { multisigPda, vaultPda, swap, solIn, usdcOut, minUsdcOut };
+}
+
+async function simulateSwap() {
+  await prepareSwap();
+  console.log("Nothing was sent. To draft it as a proposal: npm run squads -- draft-swap <sol>");
+}
+
+async function draftSwap() {
+  const agent = loadKeypair(config.agentKeypairPath);
+  const { multisigPda, vaultPda, swap, solIn, usdcOut, minUsdcOut } = await prepareSwap();
+
+  const ms = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);
+  const transactionIndex = BigInt(ms.transactionIndex.toString()) + 1n;
+
+  const message = new TransactionMessage({
+    payerKey: vaultPda,
+    recentBlockhash: (await connection.getLatestBlockhash()).blockhash,
+    instructions: swap.instructions,
+  });
+  const createVaultTransaction = multisig.instructions.vaultTransactionCreate({
+    multisigPda,
+    transactionIndex,
+    creator: agent.publicKey,
+    vaultIndex: 0,
+    ephemeralSigners: 0,
+    transactionMessage: message,
+    addressLookupTableAccounts: swap.lookupTables,
+    memo: `Bursar: swap ${solIn} SOL for about ${usdcOut} USDC (min ${minUsdcOut})`,
+  });
+  const createDraft = multisig.instructions.proposalCreate({
+    multisigPda,
+    creator: agent.publicKey,
+    transactionIndex,
+    isDraft: true,
+  });
+
+  const combinedSize = transactionSize(agent, [createVaultTransaction, createDraft]);
+  if (combinedSize !== null) {
+    console.log(`Vault transaction + draft fit in one transaction (${combinedSize} of ${MAX_TRANSACTION_BYTES} bytes).`);
+    const signature = await sendInstructions(agent, [createVaultTransaction, createDraft]);
+    console.log("Created, index", transactionIndex.toString(), explorer(signature));
+  } else {
+    const aloneSize = transactionSize(agent, [createVaultTransaction]);
+    if (aloneSize === null) throw new Error("The swap is too large for a vault transaction even on its own.");
+    console.log(`Too large together; sending separately (vault transaction is ${aloneSize} bytes).`);
+    const first = await sendInstructions(agent, [createVaultTransaction]);
+    console.log("Vault transaction created, index", transactionIndex.toString(), explorer(first));
+    await waitForTransactionIndex(multisigPda, transactionIndex);
+    const second = await sendInstructions(agent, [createDraft]);
+    console.log("Draft proposal created", explorer(second));
+  }
+  console.log(`Next: npm run squads -- activate ${transactionIndex}`);
+}
+
+/** Serialized size of a transaction with these instructions, or null if it exceeds the limit. */
+function transactionSize(payer: Keypair, instructions: TransactionInstruction[]): number | null {
+  try {
+    const tx = new VersionedTransaction(
+      new TransactionMessage({
+        payerKey: payer.publicKey,
+        recentBlockhash: PublicKey.default.toBase58(),
+        instructions,
+      }).compileToV0Message(),
+    );
+    const size = tx.serialize().length;
+    return size <= MAX_TRANSACTION_BYTES ? size : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Waits until the RPC node reports the multisig's transaction index has reached `index`. */
+async function waitForTransactionIndex(multisigPda: PublicKey, index: bigint) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const ms = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);
+    if (BigInt(ms.transactionIndex.toString()) >= index) return;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new Error("Timed out waiting for the vault transaction to be visible.");
+}
+
 /** Creates a draft proposal for a vault transaction that already exists. */
 async function draftProposal() {
   const agent = loadKeypair(config.agentKeypairPath);
@@ -247,15 +403,38 @@ async function execute() {
   const agent = loadKeypair(config.agentKeypairPath);
   const multisigPda = savedMultisig();
   const transactionIndex = parseIndex(arg);
-  const signature = await multisig.rpc.vaultTransactionExecute({
+  const { instruction, lookupTableAccounts } = await multisig.instructions.vaultTransactionExecute({
     connection,
-    feePayer: agent,
     multisigPda,
     transactionIndex,
     member: agent.publicKey,
-    signers: [agent],
   });
-  await connection.confirmTransaction(signature, "confirmed");
+  // A swap needs more compute than the default allowance, so set the limit explicitly.
+  const instructions = [
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }),
+    instruction,
+  ];
+  const latest = await connection.getLatestBlockhash();
+  const tx = new VersionedTransaction(
+    new TransactionMessage({
+      payerKey: agent.publicKey,
+      recentBlockhash: latest.blockhash,
+      instructions,
+    }).compileToV0Message(lookupTableAccounts),
+  );
+  tx.sign([agent]);
+
+  const simulation = await connection.simulateTransaction(tx, { sigVerify: false });
+  if (simulation.value.err) {
+    console.error((simulation.value.logs ?? []).slice(-12).join("\n"));
+    throw new Error(`Execution would fail, so nothing was sent: ${JSON.stringify(simulation.value.err)}`);
+  }
+  console.log(`Simulation ok (${simulation.value.unitsConsumed} compute units). Sending.`);
+
+  const signature = await connection.sendTransaction(tx);
+  const result = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
+  if (result.value.err) throw new Error(`Execution failed: ${JSON.stringify(result.value.err)} ${explorer(signature)}`);
   console.log("Executed", explorer(signature));
 }
 
@@ -265,6 +444,8 @@ const commands: Record<string, () => Promise<void>> = {
   create,
   "draft-transfer": draftTransfer,
   "draft-proposal": draftProposal,
+  "simulate-swap": simulateSwap,
+  "draft-swap": draftSwap,
   activate,
   status,
   execute,
