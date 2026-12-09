@@ -8,6 +8,7 @@ export interface LocalState {
   multisig?: string;
   vault?: string;
   createKey?: string;
+  testTokenMint?: string;
 }
 
 export function readState(): LocalState {

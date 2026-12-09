@@ -119,6 +119,21 @@ test("new reports are rate limited per visitor, but cached ones are always serve
   assert.equal((await app.request(`/report/${VAULT}`)).status, 200);
 });
 
+test("the test token metadata says plainly that it is a test and not for sale", async () => {
+  const { app } = appWith([]);
+  const response = await app.request("/test-token.json", {
+    headers: { host: "bursar.example", "x-forwarded-proto": "https" },
+  });
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { name: string; symbol: string; description: string; image: string };
+  assert.match(body.name, /TEST-DO-NOT-BUY/);
+  assert.ok(body.name.length <= 32 && body.symbol.length <= 10, "must fit the onchain metadata limits");
+  assert.match(body.description, /no value/);
+  assert.equal(body.image, "https://bursar.example/test-token.svg");
+  const image = await app.request("/test-token.svg");
+  assert.equal(image.headers.get("content-type"), "image/svg+xml");
+});
+
 test("unknown pages return 404 and the health check answers", async () => {
   const { app } = appWith([]);
   assert.equal((await app.request("/nope")).status, 404);

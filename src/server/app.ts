@@ -4,6 +4,19 @@ import { CoingeckoError } from "../coingecko/client.js";
 import { renderHome, renderMessage, renderReport, type Preset } from "./render.js";
 import { BusyError, InvalidAddressError, isSolanaAddress, RateLimiter, type ReportService } from "./report-service.js";
 
+/** The disclosed test token in the demo treasury. It has no value and is not for sale. */
+export const TEST_TOKEN = {
+  name: "TEST-DO-NOT-BUY (Bursar demo)",
+  symbol: "DONOTBUY",
+  description:
+    "Test asset created for the Bursar hackathon demo. It has no value, is not an investment and is not for sale. Do not buy it. Its tiny pool exists only to demonstrate a thinly traded treasury holding, and the liquidity will be removed after the hackathon.",
+};
+
+const TEST_TOKEN_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#b3261e"/>' +
+  '<text x="128" y="112" font-family="Arial,Helvetica,sans-serif" font-size="56" font-weight="700" fill="#fff" text-anchor="middle">TEST</text>' +
+  '<text x="128" y="168" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" fill="#fff" text-anchor="middle">DO NOT BUY</text></svg>';
+
 export interface AppOptions {
   reports: ReportService;
   presets?: Preset[];
@@ -24,6 +37,25 @@ export function createApp(options: AppOptions): Hono {
   app.get("/health", (c) => c.json({ ok: true, startedAt: startedAt.toISOString() }));
 
   app.get("/", (c) => c.html(renderHome({ presets })));
+
+  // Metadata for the disclosed test token used in the demo treasury. Wallets and
+  // explorers read this file, so the warning travels with the token.
+  app.get("/test-token.json", (c) => {
+    // Behind the host's proxy the request arrives as http; the public address is https.
+    const proto = c.req.header("x-forwarded-proto") ?? new URL(c.req.url).protocol.replace(":", "");
+    const origin = `${proto}://${c.req.header("host") ?? new URL(c.req.url).host}`;
+    return c.json({
+      name: TEST_TOKEN.name,
+      symbol: TEST_TOKEN.symbol,
+      description: TEST_TOKEN.description,
+      image: `${origin}/test-token.svg`,
+      external_url: `${origin}/`,
+    });
+  });
+
+  app.get("/test-token.svg", (c) =>
+    c.body(TEST_TOKEN_SVG, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" }),
+  );
 
   // The form posts here; redirect to a shareable URL.
   app.get("/report", (c) => {
