@@ -16,7 +16,8 @@
     "squads": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts",
     "agent:keygen": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts keygen",
     "report": "node --env-file-if-exists=.env --import tsx src/cli/report.ts",
-    "serve": "node --env-file-if-exists=.env --import tsx src/server/index.ts"
+    "serve": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
+    "start": "node --env-file-if-exists=.env --import tsx src/server/index.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -24,11 +25,11 @@
     "@solana/web3.js": "^1.99.0",
     "@sqds/multisig": "^2.1.4",
     "hono": "^5.0.0",
+    "tsx": "^4.23.15",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "tsx": "^4.23.15",
     "typescript": "^5.9.0"
   }
 }
