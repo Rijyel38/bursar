@@ -14,7 +14,8 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:env": "node --env-file-if-exists=.env --import tsx src/check-env.ts",
     "squads": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts",
-    "agent:keygen": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts keygen"
+    "agent:keygen": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts keygen",
+    "report": "node --env-file-if-exists=.env --import tsx src/cli/report.ts"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.15",
