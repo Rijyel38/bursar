@@ -1,0 +1,27 @@
+{
+  "name": "bursar",
+  "version": "0.1.0",
+  "description": "Treasury agent for Solana multisigs: counts what a treasury could really sell for, and drafts the Squads proposal when the team's policy breaks.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:env": "node --env-file-if-exists=.env --import tsx src/check-env.ts"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@sqds/multisig": "^2.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0"
+  }
+}
