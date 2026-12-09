@@ -39,8 +39,8 @@ interface BalancesResponse {
       balances?: {
         address: string;
         token_type: string;
-        name: string;
-        symbol: string;
+        name: string | null;
+        symbol: string | null;
         decimals: number;
         coingecko_coin_id: string | null;
         balance_raw: string;
@@ -64,8 +64,9 @@ export async function getWalletHoldings(client: CoingeckoClient, address: string
     const balance = toNumber(row.balance) ?? Number(row.balance_raw) / 10 ** row.decimals;
     return {
       mint: isNative ? WRAPPED_SOL_MINT : row.address,
-      symbol: row.symbol,
-      name: row.name,
+      // Some tokens have no metadata; fall back to a shortened mint so every row is printable.
+      symbol: row.symbol || `${row.address.slice(0, 4)}…`,
+      name: row.name || "(unnamed token)",
       isNative,
       coingeckoCoinId: row.coingecko_coin_id,
       balance,
