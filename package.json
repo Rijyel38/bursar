@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "check:env": "node --env-file-if-exists=.env --import tsx src/check-env.ts"
+    "check:env": "node --env-file-if-exists=.env --import tsx src/check-env.ts",
+    "squads": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts",
+    "agent:keygen": "node --env-file-if-exists=.env --import tsx src/spike/squads.ts keygen"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.15",
