@@ -1,0 +1,25 @@
+# Bursar's example policy.
+#
+# This is the policy the public report page checks any address against. It is only an
+# example: a real team writes its own numbers. Shares are fractions (0.4 means 40%).
+
+name: Bursar example policy
+
+# What the team spends each month, in USD. Runway is measured against this.
+monthly_burn_usd: 50000
+
+# Days over which holdings may be sold when estimating what they are really worth.
+horizon_days: 30
+
+rules:
+  # At least this many months of runway, counted at exit value.
+  min_runway_months: 12
+
+  # No single non-stablecoin asset above this share of the treasury's paper value.
+  max_single_asset_share: 0.4
+
+  # No more than this share of the paper value may be unsellable within the horizon.
+  max_unsellable_share: 0.25
+
+  # A stablecoin may drift this far from $1 before it is flagged.
+  stablecoin_peg_band: 0.005
