@@ -15,6 +15,9 @@ rules:
   # At least this many months of runway, counted at exit value.
   min_runway_months: 12
 
+  # At least this many months of spending held in stablecoins.
+  min_stablecoin_runway_months: 6
+
   # No single non-stablecoin asset above this share of the treasury's paper value.
   max_single_asset_share: 0.4
 

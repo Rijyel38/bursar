@@ -281,3 +281,22 @@ test("unknown pages return 404 and the health check answers", async () => {
   assert.equal((await app.request("/nope")).status, 404);
   assert.equal((await app.request("/health")).status, 200);
 });
+
+test("the report shows what Bursar would propose, from the agent's own sizing code", async () => {
+  const proposalPolicy = parsePolicy("name: P\nmonthly_burn_usd: 1\nrules:\n  min_stablecoin_runway_months: 2\n");
+  const sol = row("SOL", "token", 3.7, 3.7);
+  sol.holding.mint = "So11111111111111111111111111111111111111112";
+  sol.holding.priceUsd = 61.4;
+  sol.holding.balance = 3.7 / 61.4;
+  sol.exitPools = [{ kind: "concentrated", ownLiquidityUsd: 0, counterLiquidityUsd: 0, volume24hUsd: 50_000_000 }];
+  const usdc = row("USDC", "stablecoin", 1.6, 1.6);
+  const reports = new ReportService({ apiKey: "k", policy: proposalPolicy, compute: async (address) => {
+    const r = report(address, [sol, usdc]);
+    const valuation = { ...r.valuation, stablecoinUsd: 1.6 };
+    return { ...r, valuation, policy: proposalPolicy, check: checkPolicy(valuation, proposalPolicy) };
+  } });
+  const html = await (await createApp({ reports }).request(`/report/${VAULT}`)).text();
+  assert.match(html, /What Bursar would propose/);
+  assert.match(html, /It would draft:<\/b> sell [\d.]+ SOL/);
+  assert.match(html, /no model is involved/);
+});
