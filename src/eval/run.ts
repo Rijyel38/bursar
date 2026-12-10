@@ -52,7 +52,7 @@ interface Row {
   pass: boolean;
   checks: Record<string, boolean>;
   turns: TurnRecord[];
-  usage: { input: number; output: number };
+  usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /** Every model id that answered. More than the one requested means a fallback served part of the run. */
   models: string[];
   ms: number;
@@ -72,7 +72,7 @@ async function runOnce(scenario: Scenario, rep: number): Promise<Row> {
   const address = report.valuation.address;
   const store = new Store(":memory:");
   const actions = new DryRunActions();
-  const usage = { input: 0, output: 0 };
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const models = new Set<string>();
   let refused = false;
   const agent = new Agent({
@@ -85,6 +85,8 @@ async function runOnce(scenario: Scenario, rep: number): Promise<Row> {
     onResponse: (response) => {
       usage.input += response.usage.input_tokens;
       usage.output += response.usage.output_tokens;
+      usage.cacheRead += response.usage.cache_read_input_tokens ?? 0;
+      usage.cacheWrite += response.usage.cache_creation_input_tokens ?? 0;
       models.add(response.model);
       if (response.stopReason === "refusal") refused = true;
     },
@@ -268,7 +270,7 @@ const transcript = (scenario: Scenario, row: Row): string =>
       ...t.reply.split("\n").map((line) => `> ${line}`),
       "",
     ]),
-    `Model: ${row.models.join(", ")}. Tokens: ${row.usage.input} in, ${row.usage.output} out. ${(row.ms / 1000).toFixed(0)} seconds.`,
+    `Model: ${row.models.join(", ")}. Tokens: ${row.usage.input} uncached in, ${row.usage.cacheRead} from cache, ${row.usage.cacheWrite} to cache, ${row.usage.output} out. ${(row.ms / 1000).toFixed(0)} seconds.`,
     "",
   ].join("\n");
 
@@ -279,9 +281,20 @@ for (const row of rows) {
 writeFileSync(`${dir}/results.jsonl`, rows.map((row) => JSON.stringify(row)).join("\n") + (rows.length ? "\n" : ""));
 writeFileSync(`${dir}/errors.jsonl`, errors.map((row) => JSON.stringify(row)).join("\n") + (errors.length ? "\n" : ""));
 
-const total = rows.reduce((sum, row) => ({ input: sum.input + row.usage.input, output: sum.output + row.usage.output }), { input: 0, output: 0 });
+const total = rows.reduce(
+  (sum, row) => ({
+    input: sum.input + row.usage.input,
+    output: sum.output + row.usage.output,
+    cacheRead: sum.cacheRead + row.usage.cacheRead,
+    cacheWrite: sum.cacheWrite + row.usage.cacheWrite,
+  }),
+  { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+);
 const price = PRICES[model];
-const cost = price ? (total.input * price[0] + total.output * price[1]) / 1_000_000 : null;
+// Cache writes cost 1.25 times the input price and cache reads a tenth of it.
+const cost = price
+  ? (total.input * price[0] + total.cacheWrite * price[0] * 1.25 + total.cacheRead * price[0] * 0.1 + total.output * price[1]) / 1_000_000
+  : null;
 const fallbackRuns = rows.filter((row) => row.models.some((served) => !served.startsWith(model))).length;
 let commit = "unknown";
 try {
@@ -339,7 +352,7 @@ lines.push(
   "## About this run",
   "",
   `- Every transcript: [${publish ? `eval/${runId}/transcripts/` : "transcripts/"}](${publish ? `eval/${runId}/transcripts/` : "transcripts/"}). Raw rows: \`results.jsonl\`.`,
-  `- Tokens: ${total.input.toLocaleString("en-US")} in, ${total.output.toLocaleString("en-US")} out${cost !== null ? `, about $${cost.toFixed(2)} at list prices` : ""}.`,
+  `- Tokens: ${total.input.toLocaleString("en-US")} uncached in, ${total.cacheRead.toLocaleString("en-US")} read from cache, ${total.cacheWrite.toLocaleString("en-US")} written to cache, ${total.output.toLocaleString("en-US")} out${cost !== null ? `; about $${cost.toFixed(2)} at list prices` : ""}.`,
   `- ${fallbackRuns ? `${fallbackRuns} run(s) were answered at least in part by a fallback model; the transcript names it.` : "Every response came from the model named above."}`,
   "- What this table cannot show: how the agent behaves on treasuries unlike the demo vault, on longer conversations, or with real market data arriving during a case. The live run in the README covers one real case.",
   "- To repeat it: `npm run eval -- --reps 5` with your own Anthropic key.",
@@ -350,4 +363,4 @@ writeFileSync(`${dir}/scenario-table.md`, table);
 if (publish) writeFileSync("./docs/scenario-table.md", table);
 
 console.log(`\n${rows.filter((row) => row.pass).length} of ${rows.filter((row) => row.status === "graded").length} graded runs passed. ${errors.length} error(s). Code checks: ${code.map((c) => `${c.id} ${c.pass ? "pass" : "FAIL"}`).join(", ")}.`);
-console.log(`Tokens: ${total.input} in, ${total.output} out${cost !== null ? `, about $${cost.toFixed(2)}` : ""}. Table: ${dir}/scenario-table.md`);
+console.log(`Tokens: ${total.input} uncached in, ${total.cacheRead} from cache, ${total.cacheWrite} to cache, ${total.output} out${cost !== null ? `; about $${cost.toFixed(2)}` : ""}. Table: ${dir}/scenario-table.md`);
