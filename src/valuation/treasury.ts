@@ -20,6 +20,8 @@ export interface ValuedHolding {
   paperUsd: number;
   exitUsd: number;
   estimate: ExitEstimate | null;
+  /** The pools behind the estimate, kept so a partial sale can be priced later. */
+  exitPools?: ExitPool[];
   /** Pools that counted toward the exit value, and how many were left out. */
   poolsCounted: number;
   poolsIgnored: number;
@@ -137,6 +139,7 @@ export async function valueTreasury(
       paperUsd,
       exitUsd: estimate.exitUsd,
       estimate,
+      exitPools,
       poolsCounted: exitPools.length,
       poolsIgnored: allPools.length - exitPools.length,
       priceSource,
