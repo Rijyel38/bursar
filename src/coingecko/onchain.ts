@@ -92,6 +92,8 @@ export interface TokenPool {
   dexId: string;
   volume24hUsd: number;
   reserveUsd: number;
+  /** Price of the token we asked about, as this pool trades it. Null when Coingecko has none. */
+  ownPriceUsd: number | null;
   /** The token we asked about. */
   own: PoolSide;
   /** The token on the other side: what a seller receives. */
@@ -110,6 +112,8 @@ interface PoolRow {
     address: string;
     name: string;
     reserve_in_usd: string | null;
+    base_token_price_usd?: string | null;
+    quote_token_price_usd?: string | null;
     volume_usd?: { h24?: string | null };
     base_token_liquidity_usd?: string | null;
     quote_token_liquidity_usd?: string | null;
@@ -163,6 +167,7 @@ export async function getTokenPools(client: CoingeckoClient, mint: string): Prom
       dexId: row.relationships.dex.data.id,
       volume24hUsd: toNumber(row.attributes.volume_usd?.h24) ?? 0,
       reserveUsd: toNumber(row.attributes.reserve_in_usd) ?? 0,
+      ownPriceUsd: toNumber(ownIsBase ? row.attributes.base_token_price_usd : row.attributes.quote_token_price_usd),
       own: ownIsBase ? base : quote,
       counter: ownIsBase ? quote : base,
       ownLiquidityUsd: null,

@@ -19,7 +19,7 @@ function holding(symbol: string, kind: HoldingKind, paperUsd: number, exitUsd: n
     change24hPercent: 0,
     source: "c1",
   };
-  return { holding: h, kind, paperUsd, exitUsd, estimate: null, poolsCounted: 0, poolsIgnored: 0, sources: ["c1"] };
+  return { holding: h, kind, paperUsd, exitUsd, estimate: null, poolsCounted: 0, poolsIgnored: 0, priceSource: "wallet", sources: ["c1"] };
 }
 
 function valuation(holdings: ValuedHolding[]): TreasuryValuation {
