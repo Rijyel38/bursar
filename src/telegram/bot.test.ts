@@ -4,6 +4,7 @@ import type { MonitorEvent } from "../monitor/monitor.js";
 import { parsePolicy } from "../policy/policy.js";
 import type { Report } from "../server/report-service.js";
 import { DEFAULT_EXIT_OPTIONS } from "../valuation/exit.js";
+import { TurnFailedError, type Agent } from "../agent/agent.js";
 import { Bot } from "./bot.js";
 import { TelegramClient, type IncomingMessage } from "./client.js";
 import { parseSigners } from "./signers.js";
@@ -53,7 +54,7 @@ function fakeTelegram(failFor: number[] = []) {
 }
 
 const message = (fromId: number, text: string, isPrivateChat = true): IncomingMessage => ({
-  updateId: 1, chatId: fromId, fromId, fromName: "x", isPrivateChat, text,
+  updateId: 1, chatId: fromId, fromId, fromName: "x", isPrivateChat, text, sentAt: new Date(),
 });
 
 test("the signer list is parsed strictly", () => {
@@ -108,4 +109,66 @@ test("a signer gets the current position; group chats are ignored", async () => 
   assert.match(reply ?? "", /https:\/\/bursar\.example\/report\/x/);
   assert.equal(await bot.handle(message(111, "/status", false)), null);
   assert.equal(sent.length, 1);
+});
+
+// A stand-in for the agent, to test what the bot does with its answers.
+function stubAgent(behaviour: Partial<Record<"onSignerMessage" | "onBreach" | "followProposal" | "closeCase", () => unknown>>) {
+  return {
+    hasOpenCase: () => true,
+    hasUnansweredCase: () => false,
+    onBreach: async () => behaviour.onBreach?.() ?? "x",
+    onSignerMessage: async () => behaviour.onSignerMessage?.() ?? null,
+    followProposal: async () => behaviour.followProposal?.() ?? null,
+    closeCase: () => behaviour.closeCase?.() ?? null,
+  } as unknown as Agent;
+}
+
+test("the agent's replies and its execution notice carry the attribution", async () => {
+  const { telegram, sent } = fakeTelegram();
+  const agent = stubAgent({ onSignerMessage: () => "Half would leave 1.82 months [c1].", followProposal: () => "Proposal 5 was approved and I have executed it." });
+  const bot = new Bot({ telegram, signers: parseSigners(`111|Signer 1|${S1}`), latestReport: () => report, agent });
+  await bot.handle(message(111, "do half"));
+  await bot.followOnce();
+  assert.equal(sent.length, 2);
+  for (const delivered of sent) assert.match(delivered.text, /Powered by Coingecko API/);
+});
+
+test("when a turn fails after acting, the signer is told what was done, not that nothing changed", async () => {
+  const { telegram } = fakeTelegram();
+  const failing = stubAgent({
+    onSignerMessage: () => {
+      throw new TurnFailedError("API 529", ["drafted proposal 6 (a sale of 0.007 SOL, not open for voting)"]);
+    },
+  });
+  const bot = new Bot({ telegram, signers: parseSigners(`111|Signer 1|${S1}`), latestReport: () => report, agent: failing });
+  const reply = await bot.handle(message(111, "do half")) ?? "";
+  assert.match(reply, /Before it failed, I had drafted proposal 6/);
+  assert.ok(!/Nothing (was|has been) changed/.test(reply));
+});
+
+test("when a breach ends with a proposal still open, the resolution message says to reject it", async () => {
+  const { telegram, sent } = fakeTelegram();
+  const agent = stubAgent({ closeCase: () => "Proposal 5 is still open for voting, but the treasury is back within policy without it. Please reject it in Squads. I will not execute it." });
+  const bot = new Bot({ telegram, signers: parseSigners(`111|Signer 1|${S1}`), latestReport: () => report, agent });
+  await bot.announce({ type: "breach-resolved", breach: { ...event.breach, status: "resolved" }, report });
+  assert.match(sent[0]?.text ?? "", /Back within policy/);
+  assert.match(sent[0]?.text ?? "", /Please reject it in Squads/);
+});
+
+test("the client reports each message's time and remembers its place in the queue", async () => {
+  const stored: number[] = [];
+  const impl = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const asked = JSON.parse(String(init?.body)) as { offset: number };
+    const updates = asked.offset <= 41 ? [{ update_id: 41, message: { from: { id: 111, is_bot: false }, chat: { id: 111, type: "private" }, date: 1796888811, text: "go ahead" } }] : [];
+    return new Response(JSON.stringify({ ok: true, result: updates }), { status: 200 });
+  }) as typeof fetch;
+  const client = new TelegramClient("123:secret", { fetchImpl: impl, initialOffset: 41, onOffset: (offset) => stored.push(offset) });
+  const first = await client.nextMessages(0);
+  assert.equal(first[0]?.sentAt.toISOString(), "2026-12-10T07:46:51.000Z");
+  assert.deepEqual(stored, [42]);
+  assert.deepEqual(await client.nextMessages(0), [], "the same message is not delivered twice");
+
+  // After a restart, a client started from the stored place skips it too.
+  const restarted = new TelegramClient("123:secret", { fetchImpl: impl, initialOffset: stored.at(-1) });
+  assert.deepEqual(await restarted.nextMessages(0), []);
 });

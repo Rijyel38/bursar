@@ -90,6 +90,7 @@ export class Store {
         opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
         messages TEXT NOT NULL DEFAULT '[]', proposal TEXT
       );
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         at TEXT NOT NULL, address TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, data TEXT
@@ -204,6 +205,17 @@ export class Store {
     if (!entries.length) return;
     const sets = entries.map(([key]) => `${columns[key]} = ?`).join(", ");
     this.db.prepare(`UPDATE breaches SET ${sets} WHERE id = ?`).run(...entries.map(([, value]) => value as string | number | null), id);
+  }
+
+  // ---------- small settings that must survive a restart ----------
+
+  getMeta(key: string): string | null {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = ?").get(key);
+    return row ? (row.value as string) : null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
   }
 
   // ---------- cases ----------

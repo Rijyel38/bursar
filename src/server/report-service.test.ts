@@ -86,3 +86,15 @@ test("the rate limiter allows a burst up to the limit, then refuses until the wi
   assert.equal(limiter.allow("other", 20), true);
   assert.equal(limiter.allow("ip", 1500), true);
 });
+
+test("new reports stop when the day's data budget is spent, and start again the next day", async () => {
+  let clock = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const costly = (address: string) => ({ valuation: { address }, evidence: Array.from({ length: 40 }, (_, i) => ({ id: `c${i}` })) }) as unknown as Report;
+  const service = new ReportService({ apiKey: "k", policy, compute: async (a) => costly(a), dailyCallBudget: 70, now: () => new Date(clock) });
+  await service.get(VAULT); // 40 calls spent
+  await service.get(OTHER); // 80 spent: the budget is checked before a report, not after
+  await assert.rejects(service.get(THIRD), BusyError);
+  await service.get(VAULT); // already loaded, so it still opens
+  clock += 24 * 3600_000;
+  await service.get(THIRD);
+});

@@ -18,7 +18,10 @@ import { parseSigners } from "../telegram/signers.js";
 import { computeReport, isSolanaAddress, ReportService } from "./report-service.js";
 
 const config = loadConfig();
-if (!config.coingeckoApiKey) throw new Error("COINGECKO_API_KEY is required to serve reports.");
+if (!config.coingeckoApiKey) {
+  console.error("COINGECKO_API_KEY is not set. Copy .env.example to .env and add your Coingecko API key (Analyst plan or above), then run this again.");
+  process.exit(1);
+}
 
 const policy = loadPolicy(process.env.EXAMPLE_POLICY_PATH || "./policies/example.yaml");
 const reports = new ReportService({ apiKey: config.coingeckoApiKey, policy });
@@ -65,6 +68,8 @@ if (monitorAddress) {
     address: monitorAddress,
     store,
     compute: (address) => computeReport({ apiKey, policy: monitorPolicy, address }),
+    // Two checks count as "in a row" only when at least half an interval apart.
+    minGapMs: (minutes * 60_000) / 2,
     onEvent: (event) => bot?.announce(event),
   });
   if (botToken && signers.length) {
@@ -99,15 +104,22 @@ if (monitorAddress) {
       : undefined;
     if (agent) agentMode = live ? "live: creates real proposals; cannot vote" : "dry run: nothing is sent onchain";
     console.log(agent ? `The agent is on (onchain actions: ${live ? "LIVE" : "dry run"}).` : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
+    // Keyed by the bot's public id (the part of the token before the colon), never the secret.
+    const offsetKey = `telegram-offset:${botToken.split(":")[0]}`;
     bot = new Bot({
       agent,
       pendingBreach: () => {
         const breach = store.openBreaches(monitorAddress).find((b) => b.status === "confirmed");
         return breach ? { key: breach.key, summary: breach.summary } : null;
       },
-      telegram: new TelegramClient(botToken),
+      // The bot's place in its message queue is stored, so a restart does not replay messages.
+      telegram: new TelegramClient(botToken, {
+        initialOffset: Number(store.getMeta(offsetKey) ?? 0) || 0,
+        onOffset: (offset) => store.setMeta(offsetKey, String(offset)),
+      }),
       signers,
       latestReport: () => monitor.lastReport,
+      freshReport: () => computeReport({ apiKey, policy: monitorPolicy, address: monitorAddress }),
       reportUrl: publicUrl ? `${publicUrl}/report/${monitorAddress}` : undefined,
       log: (entry) => store.addLog({ at: new Date().toISOString(), address: monitorAddress, ...entry }),
     });

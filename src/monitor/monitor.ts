@@ -19,6 +19,12 @@ export interface MonitorOptions {
   confirmAfter?: number;
   /** Passing checks in a row before a confirmed breach is resolved. */
   resolveAfter?: number;
+  /**
+   * Two checks only count as "in a row" when at least this far apart. Without it, a
+   * restart that runs a check seconds after the last one would confirm a breach on what is
+   * really one observation.
+   */
+  minGapMs?: number;
   onEvent?: (event: MonitorEvent) => void | Promise<void>;
   now?: () => Date;
 }
@@ -36,13 +42,18 @@ export class Monitor {
   private readonly confirmAfter: number;
   private readonly resolveAfter: number;
   private readonly now: () => Date;
+  private readonly minGapMs: number;
+  /** When each open breach last passed a check that counted. */
+  private readonly lastPassAt = new Map<number, number>();
   private running = false;
   private timer: NodeJS.Timeout | null = null;
+  private firstRun: NodeJS.Timeout | null = null;
   lastReport: Report | null = null;
 
   constructor(private readonly options: MonitorOptions) {
     this.confirmAfter = Math.max(1, options.confirmAfter ?? 2);
     this.resolveAfter = Math.max(1, options.resolveAfter ?? 2);
+    this.minGapMs = Math.max(0, options.minGapMs ?? 0);
     this.now = options.now ?? (() => new Date());
   }
 
@@ -103,6 +114,12 @@ export class Monitor {
         continue;
       }
 
+      if (Date.parse(at) - Date.parse(existing.lastSeenAt) < this.minGapMs) {
+        // Too soon after the last failing check to count as a second observation.
+        store.updateBreach(existing.id, { summary: result.summary, actual: result.actual, limit: result.limit });
+        continue;
+      }
+      this.lastPassAt.delete(existing.id);
       const failures = existing.failures + 1;
       const updated: BreachRow = { ...existing, failures, passes: 0, lastSeenAt: at, summary: result.summary, actual: result.actual, limit: result.limit };
       store.updateBreach(existing.id, { failures, passes: 0, lastSeenAt: at, summary: result.summary, actual: result.actual, limit: result.limit });
@@ -111,6 +128,10 @@ export class Monitor {
 
     // Open breaches whose rule passed this time.
     for (const breach of open.values()) {
+      const now = Date.parse(at);
+      const lastPass = this.lastPassAt.get(breach.id);
+      if (lastPass !== undefined && now - lastPass < this.minGapMs) continue;
+      this.lastPassAt.set(breach.id, now);
       const passes = breach.passes + 1;
       if (breach.status === "watching" || passes >= this.resolveAfter) {
         store.updateBreach(breach.id, { status: "resolved", resolvedAt: at, passes });
@@ -139,21 +160,33 @@ export class Monitor {
     return { type: "breach-confirmed", breach: { ...breach, status: "confirmed", confirmedAt: at }, result, report };
   }
 
-  /** Checks now, then every `intervalMs`. */
+  /**
+   * Checks every `intervalMs`. The first check waits until one interval after the last
+   * recorded check, so that a restart keeps the rhythm and does not add a check of its own.
+   */
   start(intervalMs: number): void {
-    if (this.timer) return;
+    if (this.timer || this.firstRun) return;
     const run = () =>
       void this.tick().then((result) => {
         if (!result.ok) console.warn(`monitor: check failed: ${result.error}`);
         else if (result.events.length) console.log(`monitor: ${result.events.map((e) => `${e.type} ${e.breach.key}`).join(", ")}`);
       });
-    run();
-    this.timer = setInterval(run, intervalMs);
-    this.timer.unref?.();
+    const last = this.options.store.recentChecks(this.options.address, 1)[0];
+    const sinceLast = last ? this.now().getTime() - Date.parse(last.at) : Infinity;
+    const wait = sinceLast >= 0 && sinceLast < intervalMs ? intervalMs - sinceLast : 0;
+    this.firstRun = setTimeout(() => {
+      this.firstRun = null;
+      run();
+      this.timer = setInterval(run, intervalMs);
+      this.timer.unref?.();
+    }, wait);
+    this.firstRun.unref?.();
   }
 
   stop(): void {
+    if (this.firstRun) clearTimeout(this.firstRun);
     if (this.timer) clearInterval(this.timer);
+    this.firstRun = null;
     this.timer = null;
   }
 }

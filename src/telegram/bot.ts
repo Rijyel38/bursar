@@ -1,6 +1,6 @@
 // The Telegram side of Bursar: tells signers about breaches and answers them.
 // Only people on the signer list get anything but a refusal.
-import type { Agent } from "../agent/agent.js";
+import { TurnFailedError, type Agent } from "../agent/agent.js";
 import type { MonitorEvent } from "../monitor/monitor.js";
 import type { Report } from "../server/report-service.js";
 import type { IncomingMessage, TelegramClient } from "./client.js";
@@ -12,6 +12,8 @@ export interface BotOptions {
   signers: Signer[];
   /** The monitor's latest report, or null before the first check. */
   latestReport: () => Report | null;
+  /** Values the treasury now. Used to answer /status before the monitor's first check. */
+  freshReport?: () => Promise<Report>;
   /** Public address of the report page for the monitored treasury. */
   reportUrl?: string;
   /** With an agent, breaches are worked on in conversation; without one, the bot only reports them. */
@@ -21,34 +23,55 @@ export interface BotOptions {
   log?: (entry: { kind: string; message: string; data?: unknown }) => void;
 }
 
+/** Every message that carries figures names where they came from. */
+const withAttribution = (text: string) => (text.includes(ATTRIBUTION) ? text : `${text}\n\n${ATTRIBUTION}`);
+
 export class Bot {
   private stopped = false;
+  private lastRetryAt = 0;
 
   constructor(private readonly options: BotOptions) {}
 
-  /** Tells every signer about a monitor event. One failed delivery does not block the others. */
+  private signerChats(): number[] {
+    // Two signer roles can belong to one person; message each chat once.
+    return [...new Set(this.options.signers.map((s) => s.telegramId))];
+  }
+
+  private async tellSigners(text: string, logAs?: string): Promise<void> {
+    for (const chatId of this.signerChats()) {
+      try {
+        await this.options.telegram.sendMessage(chatId, text);
+        if (logAs) this.options.log?.({ kind: "alert-sent", message: logAs });
+      } catch (error) {
+        // One signer who cannot be reached must not stop the others hearing.
+        this.options.log?.({ kind: "error", message: `Could not deliver a message: ${String(error)}` });
+      }
+    }
+  }
+
+  private agentBreachText(answer: string): string {
+    const link = this.options.reportUrl ? `\n\nFull report with sources: ${this.options.reportUrl}` : "";
+    return withAttribution(`${answer}${link}`);
+  }
+
+  /** Tells every signer about a monitor event. */
   async announce(event: MonitorEvent): Promise<void> {
     let text = eventText(event, this.options.reportUrl);
     const { agent } = this.options;
-    if (agent && event.type === "breach-resolved") agent.closeCase();
+    if (agent && event.type === "breach-resolved") {
+      // If a proposal was still open, the signers need to know it is no longer wanted.
+      const leftOpen = agent.closeCase();
+      if (leftOpen) text = `${text}\n\n${leftOpen}`;
+    }
     if (agent && event.type === "breach-confirmed") {
       try {
-        const link = this.options.reportUrl ? `\n\nFull report with sources: ${this.options.reportUrl}` : "";
-        text = `${await agent.onBreach(event.breach.key, event.result.summary)}${link}\n\n${ATTRIBUTION}`;
+        text = this.agentBreachText(await agent.onBreach(event.breach.key, event.result.summary));
       } catch (error) {
         // The signers still hear about the breach if the model cannot be reached.
-        this.options.log?.({ kind: "error", message: `The agent could not respond to the breach: ${String(error)}` });
+        this.options.log?.({ kind: "error", message: `The agent could not respond to the breach: ${String(error).slice(0, 300)}` });
       }
     }
-    // Two signer roles can belong to one person; message each chat once.
-    for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
-      try {
-        await this.options.telegram.sendMessage(chatId, text);
-        this.options.log?.({ kind: "alert-sent", message: `Told a signer: ${event.type} ${event.breach.key}.` });
-      } catch (error) {
-        this.options.log?.({ kind: "error", message: `Could not deliver an alert: ${String(error)}` });
-      }
-    }
+    await this.tellSigners(text, `Told a signer: ${event.type} ${event.breach.key}.`);
   }
 
   /** Answers one message. Returns the reply, which is also sent. */
@@ -61,22 +84,27 @@ export class Bot {
       reply = NOT_A_SIGNER;
       this.options.log?.({ kind: "refused", message: "A message from someone who is not a signer was refused." });
     } else if (/^\/status\b/i.test(message.text.trim())) {
-      const report = this.options.latestReport();
-      reply = report ? statusText(report, this.options.reportUrl) : "The first check has not finished yet. Try again in a minute.";
+      const report = this.options.latestReport() ?? (await this.options.freshReport?.().catch(() => null)) ?? null;
+      reply = report ? statusText(report, this.options.reportUrl) : "I could not value the treasury just now. Please try again in a minute.";
     } else {
       let answer: string | null = null;
       try {
-        answer = (await this.options.agent?.onSignerMessage(signer.label, message.text)) ?? null;
-      } catch {
-        answer = "I could not work on that just now. Nothing has been changed. Please try again in a minute.";
+        answer = (await this.options.agent?.onSignerMessage(signer.label, message.text, message.sentAt)) ?? null;
+      } catch (error) {
+        // Say what the failed turn had already done. "Nothing changed" would be a guess otherwise.
+        const done = error instanceof TurnFailedError && error.changes.length ? `Before it failed, I had ${error.changes.join(" and ")}.` : "";
+        answer =
+          error instanceof TurnFailedError
+            ? `I could not finish working on that. ${done || "Nothing was changed."} Please send your message again in a minute.`
+            : "I could not work on that just now. Send /status to see where things stand, then try again.";
       }
-      reply = answer ?? HELP;
+      reply = answer ? withAttribution(answer) : HELP;
       // Other signers see what was asked and what Bursar answered.
       if (answer) {
-        for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
+        for (const chatId of this.signerChats()) {
           if (chatId === message.chatId) continue;
           await this.options.telegram
-            .sendMessage(chatId, `${signer.label} wrote: ${message.text.slice(0, 500)}\n\nBursar replied:\n${answer}`)
+            .sendMessage(chatId, withAttribution(`${signer.label} wrote: ${message.text.slice(0, 500)}\n\nBursar replied:\n${answer}`))
             .catch(() => undefined);
         }
       }
@@ -84,16 +112,6 @@ export class Bot {
     await this.options.telegram.sendMessage(message.chatId, reply);
     return reply;
   }
-
-  private async tellSigners(text: string): Promise<void> {
-    for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
-      await this.options.telegram.sendMessage(chatId, text).catch((error) => {
-        this.options.log?.({ kind: "error", message: `Could not deliver a message: ${String(error)}` });
-      });
-    }
-  }
-
-  private lastRetryAt = 0;
 
   /**
    * If a confirmed breach never got the agent's answer (the model could not be reached),
@@ -107,8 +125,7 @@ export class Bot {
     if (now - this.lastRetryAt < 5 * 60_000) return null;
     this.lastRetryAt = now;
     try {
-      const link = this.options.reportUrl ? `\n\nFull report with sources: ${this.options.reportUrl}` : "";
-      const text = `${await agent.onBreach(breach.key, breach.summary)}${link}\n\n${ATTRIBUTION}`;
+      const text = this.agentBreachText(await agent.onBreach(breach.key, breach.summary));
       await this.tellSigners(text);
       return text;
     } catch (error) {
@@ -121,7 +138,7 @@ export class Bot {
   async followOnce(): Promise<string | null> {
     await this.retryUnanswered();
     const news = (await this.options.agent?.followProposal()) ?? null;
-    if (news) await this.tellSigners(news);
+    if (news) await this.tellSigners(withAttribution(news));
     return news;
   }
 
