@@ -109,6 +109,13 @@ ul.presets a{font:14px var(--mono)}
 @media (max-width:640px){.figures{grid-template-columns:1fr}.bars{width:90px}}
 `;
 
+let banner: string | null = null;
+
+/** A notice shown at the top of every page, such as "demo mode". Plain text. */
+export function setBanner(text: string | null): void {
+  banner = text;
+}
+
 export function layout(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
@@ -125,6 +132,7 @@ export function layout(title: string, body: string): string {
   <a class="brand" href="/">Bursar<span>.</span></a>
   <span class="tag">Treasury agent for Solana multisigs</span>
 </header>
+${banner ? `<p class="notice">${esc(banner)}</p>` : ""}
 ${body}
 <footer>
   <p>Powered by <a href="https://www.coingecko.com/en/api/" rel="noopener">Coingecko API</a>. On-chain data provided by <a href="https://www.geckoterminal.com" rel="noopener">GeckoTerminal</a>.</p>

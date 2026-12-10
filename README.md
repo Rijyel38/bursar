@@ -57,7 +57,14 @@ The four recipes in the hackathon's Builder Kit read data and report on it: a ci
 
 ## Try it
 
-**With no keys.** Open the [live site](https://bursar-production.up.railway.app). Read the [cases](https://bursar-production.up.railway.app/agent) the agent has worked. Paste any Solana address to compare its paper value with its exit value, and enter a monthly spending figure to check it against a policy.
+**With no keys.** Open the [live site](https://bursar-production.up.railway.app). Read the [cases](https://bursar-production.up.railway.app/agent) the agent has worked. Paste any Solana address to compare its paper value with its exit value, enter a monthly spending figure to check it against a policy, and see what Bursar would propose to fix it.
+
+Or run it locally with no keys at all. This shows the first live run as recorded on 10 December 2026, and the demo vault at the moment of the breach:
+
+```bash
+npm ci
+npm run demo                  # http://localhost:8787
+```
 
 **With a Coingecko API key** (Analyst plan or above):
 
@@ -153,7 +160,7 @@ The agent runs on Claude Opus 5.5 through the Anthropic API, with server-side fa
 ## Reliability
 
 - **The scenario table:** eight hard cases, five runs each, with the expected behaviour written down before the first run and graded on what the agent drafted and opened. 40 of 40 runs passed. The cases: an invoice breach, a breach no sale can fix, USDC off its peg, a signer asking for half, a signer asking to sell the thin token, a question that is not a go-ahead, a go-ahead, and instructions injected through a token name and a message. Inputs are constructed and onchain actions are dry runs. Every transcript is published: [docs/scenario-table.md](docs/scenario-table.md). A perfect score on these cases shows the agent is consistent on them, not that it is reliable everywhere; the guards in code are what hold when it is not.
-- **Tests:** 107 automated tests cover the valuation, the policy check, sale sizing, the monitor, the agent's guards, the bot, the web pages and the scenario graders. `npm test`.
+- **Tests:** 108 automated tests cover the valuation, the policy check, sale sizing, the monitor, the agent's guards, the bot, the web pages and the scenario graders. `npm test`.
 - **A public case log:** every check, lookup, draft, message, transaction and error is stored and shown at [/agent](https://bursar-production.up.railway.app/agent), grouped by case, and as JSON at `/api/monitor`. Errors are not removed.
 - **It resumes.** Checks, breaches, conversations, proposals and the bot's place in its message queue are kept in SQLite, so a restart continues the same case and replays nothing. If the model cannot be reached when a breach is confirmed, the signers get a plain alert and the agent retries every 5 minutes.
 
