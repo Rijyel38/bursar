@@ -33,6 +33,12 @@ export interface ReportServiceOptions {
   maxLookups?: number;
   /** Reports being computed at the same time. Further requests are told to retry. */
   maxConcurrent?: number;
+  /**
+   * Coingecko calls the public page may spend on new reports in one UTC day. The limit per
+   * visitor cannot stop many visitors, or one behind many addresses, from using up the key.
+   */
+  dailyCallBudget?: number;
+  now?: () => Date;
   /** Replaceable for tests. */
   compute?: (address: string) => Promise<Report>;
 }
@@ -43,10 +49,15 @@ export class ReportService {
   private readonly cacheMs: number;
   private readonly maxConcurrent: number;
   private readonly compute: (address: string) => Promise<Report>;
+  private readonly dailyCallBudget: number;
+  private readonly now: () => Date;
+  private spent = { day: "", calls: 0 };
 
   constructor(private readonly options: ReportServiceOptions) {
     this.cacheMs = options.cacheMs ?? 5 * 60_000;
     this.maxConcurrent = options.maxConcurrent ?? 3;
+    this.dailyCallBudget = options.dailyCallBudget ?? 15_000;
+    this.now = options.now ?? (() => new Date());
     this.compute = options.compute ?? ((address) => this.computeLive(address));
   }
 
@@ -68,9 +79,15 @@ export class ReportService {
     if (this.inFlight.size >= this.maxConcurrent) {
       throw new BusyError("Bursar is valuing other treasuries right now. Try again in a few seconds.");
     }
+    const today = this.now().toISOString().slice(0, 10);
+    if (this.spent.day !== today) this.spent = { day: today, calls: 0 };
+    if (this.spent.calls >= this.dailyCallBudget) {
+      throw new BusyError("The public report page has used its share of today's data allowance. Reports already loaded still open; new ones start again at midnight UTC.");
+    }
 
     const promise = this.compute(address)
       .then((report) => {
+        this.spent.calls += report.evidence?.length ?? 0;
         this.cache.set(address, { at: Date.now(), report });
         if (this.cache.size > 200) this.cache.delete(this.cache.keys().next().value as string);
         return report;

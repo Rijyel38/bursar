@@ -144,3 +144,53 @@ test("a handler that throws does not stop the monitor", async () => {
   assert.equal(result.ok, true);
   assert.match(store.recentLog(VAULT)[0]?.message ?? "", /telegram down/);
 });
+
+test("two failing checks seconds apart are one observation, not two", async () => {
+  // After a restart the live service once ran two checks 23 seconds apart.
+  const store = new Store(":memory:");
+  const events: MonitorEvent[] = [];
+  let clock = Date.UTC(2026, 11, 10, 7, 34, 11);
+  const monitor = new Monitor({
+    address: VAULT,
+    store,
+    minGapMs: 150_000,
+    compute: async () => report([runway(5)]),
+    onEvent: (event) => void events.push(event),
+    now: () => new Date(clock),
+  });
+  await monitor.tick();
+  clock += 23_000;
+  await monitor.tick();
+  assert.equal(events.length, 0, "not confirmed on a check 23 seconds later");
+  assert.equal(store.openBreaches(VAULT)[0]?.failures, 1);
+  clock += 300_000;
+  await monitor.tick();
+  assert.deepEqual(events.map((e) => e.type), ["breach-confirmed"]);
+});
+
+test("a confirmed breach does not resolve on two passing checks seconds apart", async () => {
+  const store = new Store(":memory:");
+  const events: MonitorEvent[] = [];
+  let clock = Date.UTC(2026, 11, 10, 7, 0, 0);
+  let months = 5;
+  const monitor = new Monitor({
+    address: VAULT,
+    store,
+    minGapMs: 150_000,
+    compute: async () => report([runway(months)]),
+    onEvent: (event) => void events.push(event),
+    now: () => new Date(clock),
+  });
+  await monitor.tick();
+  clock += 300_000;
+  await monitor.tick();
+  months = 14;
+  clock += 300_000;
+  await monitor.tick();
+  clock += 10_000;
+  await monitor.tick();
+  assert.deepEqual(events.map((e) => e.type), ["breach-confirmed"], "still open after two passes 10 seconds apart");
+  clock += 300_000;
+  await monitor.tick();
+  assert.deepEqual(events.map((e) => e.type), ["breach-confirmed", "breach-resolved"]);
+});

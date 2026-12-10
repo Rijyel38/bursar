@@ -9,6 +9,8 @@ export interface IncomingMessage {
   fromName: string;
   isPrivateChat: boolean;
   text: string;
+  /** When the sender sent it, as Telegram reports it (to the second). */
+  sentAt: Date;
 }
 
 interface RawUpdate {
@@ -16,8 +18,19 @@ interface RawUpdate {
   message?: {
     from?: { id: number; is_bot: boolean; first_name?: string };
     chat: { id: number; type: string };
+    /** Unix time, in seconds. */
+    date?: number;
     text?: string;
   };
+}
+
+export interface TelegramClientOptions {
+  /** Replaceable for tests. */
+  fetchImpl?: typeof fetch;
+  /** The first update to ask for: one past the last update already handled. */
+  initialOffset?: number;
+  /** Called when the offset moves, so it can be stored and survive a restart. */
+  onOffset?: (offset: number) => void;
 }
 
 export class TelegramError extends Error {
@@ -30,12 +43,20 @@ export class TelegramError extends Error {
 }
 
 export class TelegramClient {
-  private offset = 0;
+  private offset: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly onOffset: ((offset: number) => void) | undefined;
 
+  /** The second argument may be a fetch function (for tests) or an options object. */
   constructor(
     private readonly token: string,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+    options: typeof fetch | TelegramClientOptions = {},
+  ) {
+    const settings: TelegramClientOptions = typeof options === "function" ? { fetchImpl: options } : options;
+    this.fetchImpl = settings.fetchImpl ?? fetch;
+    this.offset = settings.initialOffset ?? 0;
+    this.onOffset = settings.onOffset;
+  }
 
   private async call<T>(method: string, body: Record<string, unknown>, timeoutMs = 15_000): Promise<T> {
     let response: Response;
@@ -69,6 +90,7 @@ export class TelegramClient {
       (waitSeconds + 10) * 1000,
     );
     const messages: IncomingMessage[] = [];
+    const before = this.offset;
     for (const update of updates) {
       this.offset = Math.max(this.offset, update.update_id + 1);
       const message = update.message;
@@ -80,8 +102,12 @@ export class TelegramClient {
         fromName: message.from.first_name ?? "",
         isPrivateChat: message.chat.type === "private",
         text: message.text,
+        sentAt: new Date((message.date ?? Math.floor(Date.now() / 1000)) * 1000),
       });
     }
+    // Stored before the messages are handled: after a restart a message is skipped rather
+    // than handled twice. A repeated "go ahead" is worse than one the signer has to resend.
+    if (this.offset !== before) this.onOffset?.(this.offset);
     return messages;
   }
 }
