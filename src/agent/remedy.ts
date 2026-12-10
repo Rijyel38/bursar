@@ -16,7 +16,9 @@ export interface RemedyLimits {
   buffer: number;
 }
 
-export const DEFAULT_LIMITS: RemedyLimits = { maxPriceImpact: 0.02, solReserve: 0.02, buffer: 0.1 };
+// The buffer was 10% until the first live run, where swap costs ate about a tenth of it
+// and the treasury landed at 2.03 months against a minimum of 2.
+export const DEFAULT_LIMITS: RemedyLimits = { maxPriceImpact: 0.02, solReserve: 0.02, buffer: 0.2 };
 
 export interface SaleOutcome {
   mint: string;

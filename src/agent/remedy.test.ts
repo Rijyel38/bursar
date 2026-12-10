@@ -56,17 +56,17 @@ test("the demo case: SOL is the allowed sale; the thin token is rejected on pric
   const report = treasury(0.6);
   assert.equal(report.check.passed, false);
   const { targetUsd, options } = remedyOptions(report);
-  assert.ok(Math.abs(targetUsd - 1.54) < 1e-9, "shortfall of $1.40 plus the 10% buffer");
+  assert.ok(Math.abs(targetUsd - 1.68) < 1e-9, "shortfall of $1.40 plus the 20% buffer");
 
   const [first, second] = options;
   assert.equal(first?.symbol, "SOL");
   assert.equal(first?.allowed, true);
-  assert.ok(Math.abs((first?.proceedsUsd ?? 0) - 1.54) < 1e-6);
-  assert.ok(Math.abs((first?.sellAmount ?? 0) - 1.54 / 60) < 1e-6);
+  assert.ok(Math.abs((first?.proceedsUsd ?? 0) - 1.68) < 1e-6);
+  assert.ok(Math.abs((first?.sellAmount ?? 0) - 1.68 / 60) < 1e-6);
   assert.equal(first?.after.policyPassed, true);
   assert.deepEqual(first?.sources, ["src-SOL"]);
 
-  // The token is the largest holding on paper ($180), but raising $1.54 from an $8 pool moves the price far too much.
+  // The token is the largest holding on paper ($180), but raising $1.68 from an $8 pool moves the price far too much.
   assert.equal(second?.symbol, "DONOTBUY");
   assert.equal(second?.allowed, false);
   assert.ok((second?.priceImpact ?? 0) > 0.15);
@@ -81,7 +81,7 @@ test("a sale half the size is priced honestly: it leaves the policy broken", () 
   assert.equal(half.allowed, true, "half is a permitted sale");
   assert.equal(half.after.policyPassed, false, "but it does not fix the breach");
   assert.deepEqual(half.after.failedRules, ["min_stablecoin_runway_months"]);
-  assert.ok(Math.abs(half.after.stablecoinRunwayMonths - 1.37) < 0.01);
+  assert.ok(Math.abs(half.after.stablecoinRunwayMonths - 1.44) < 0.01);
 });
 
 test("when nothing within the limits can raise the amount, no option is allowed", () => {
@@ -89,7 +89,7 @@ test("when nothing within the limits can raise the amount, no option is allowed"
   const { options } = remedyOptions(treasury(0.6, 0.021));
   assert.ok(options.length === 2);
   assert.ok(options.every((o) => !o.allowed));
-  assert.match(options.find((o) => o.symbol === "SOL")?.problems.join(" ") ?? "", /short of the \$1\.54 needed/);
+  assert.match(options.find((o) => o.symbol === "SOL")?.problems.join(" ") ?? "", /short of the \$1\.68 needed/);
 });
 
 test("SOL for fees is never sold", () => {
