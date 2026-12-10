@@ -1,17 +1,14 @@
 // The public web app: a home page, a report page for any address, and a JSON API.
 import { Hono } from "hono";
 import { CoingeckoError } from "../coingecko/client.js";
+import { TEST_TOKEN, TEST_TOKEN_DISCLOSURE } from "../demo.js";
+import { checkPolicy } from "../policy/check.js";
+import type { Policy } from "../policy/policy.js";
 import { renderHome, renderMessage, renderReport, type Preset } from "./render.js";
 import { renderAgentPage, type AgentPageData } from "./render-agent.js";
 import { BusyError, InvalidAddressError, isSolanaAddress, RateLimiter, type ReportService } from "./report-service.js";
 
-/** The disclosed test token in the demo treasury. It has no value and is not for sale. */
-export const TEST_TOKEN = {
-  name: "TEST-DO-NOT-BUY (Bursar demo)",
-  symbol: "DONOTBUY",
-  description:
-    "Test asset created for the Bursar hackathon demo. It has no value, is not an investment and is not for sale. Do not buy it. Its tiny pool exists only to demonstrate a thinly traded treasury holding, and the liquidity will be removed after the hackathon.",
-};
+export { TEST_TOKEN } from "../demo.js";
 
 const TEST_TOKEN_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#b3261e"/>' +
@@ -26,7 +23,12 @@ export interface AppOptions {
   startedAt?: Date;
   /** State of the treasury monitor, when one is running. */
   monitorStatus?: () => unknown;
+  /** Treasuries that have their own written policy, by address. Their reports are checked against it. */
+  ownPolicies?: Record<string, Policy>;
 }
+
+/** The largest monthly spending a visitor may enter on the report page. */
+const MAX_BURN_USD = 1_000_000_000;
 
 export function createApp(options: AppOptions): Hono {
   const app = new Hono();
@@ -34,8 +36,10 @@ export function createApp(options: AppOptions): Hono {
   const limiter = new RateLimiter(options.rateLimit?.limit ?? 8, options.rateLimit?.windowMs ?? 10 * 60_000);
   const startedAt = options.startedAt ?? new Date();
 
+  // The host's proxy sets X-Real-IP itself. X-Forwarded-For can carry values the visitor
+  // sent, so it is only a fallback.
   const visitor = (headers: Headers): string =>
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "local";
+    headers.get("x-real-ip")?.trim() || headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
 
   app.get("/health", (c) => c.json({ ok: true, startedAt: startedAt.toISOString() }));
 
@@ -80,13 +84,27 @@ export function createApp(options: AppOptions): Hono {
     return c.redirect(`/report/${address}`);
   });
 
-  async function load(address: string, headers: Headers) {
+  async function load(address: string, headers: Headers, burn?: string) {
     if (!isSolanaAddress(address)) throw new InvalidAddressError("That is not a Solana address.");
     const cached = options.reports.isCached(address);
     if (!cached && !limiter.allow(visitor(headers))) {
       throw new BusyError("You have asked for several new reports in a short time. Please wait a few minutes.");
     }
-    return { report: await options.reports.get(address), cached };
+    const report = await options.reports.get(address);
+
+    // The valuation does not depend on the policy, so the check is applied here. A treasury
+    // with its own policy is checked against that; any other address against the example,
+    // with the visitor's own monthly spending if they gave one.
+    const own = options.ownPolicies?.[address];
+    const asked = Number(burn);
+    const burnUsd = burn !== undefined && burn !== "" && Number.isFinite(asked) && asked > 0 && asked <= MAX_BURN_USD ? asked : null;
+    const policy = own ?? (burnUsd === null ? report.policy : { ...report.policy, monthlyBurnUsd: burnUsd });
+    return {
+      report: { ...report, policy, check: checkPolicy(report.valuation, policy) },
+      cached,
+      ownPolicy: !!own,
+      holdsTestToken: report.valuation.holdings.some((h) => h.holding.mint === TEST_TOKEN.mint),
+    };
   }
 
   function describe(error: unknown): { status: 400 | 429 | 502 | 500; message: string } {
@@ -101,8 +119,8 @@ export function createApp(options: AppOptions): Hono {
 
   app.get("/report/:address", async (c) => {
     try {
-      const { report, cached } = await load(c.req.param("address"), c.req.raw.headers);
-      return c.html(renderReport(report, cached));
+      const loaded = await load(c.req.param("address"), c.req.raw.headers, c.req.query("burn"));
+      return c.html(renderReport(loaded.report, loaded.cached, { ownPolicy: loaded.ownPolicy, holdsTestToken: loaded.holdsTestToken }));
     } catch (error) {
       const { status, message } = describe(error);
       return c.html(renderMessage("Could not value this address", message), status);
@@ -111,9 +129,10 @@ export function createApp(options: AppOptions): Hono {
 
   app.get("/api/report/:address", async (c) => {
     try {
-      const { report, cached } = await load(c.req.param("address"), c.req.raw.headers);
+      const { report, cached, holdsTestToken } = await load(c.req.param("address"), c.req.raw.headers, c.req.query("burn"));
       return c.json({
         cached,
+        ...(holdsTestToken ? { disclosure: TEST_TOKEN_DISCLOSURE } : {}),
         attribution: "Powered by Coingecko API (https://www.coingecko.com/en/api/). Exit value and policy results are Bursar estimates.",
         ...report,
       });

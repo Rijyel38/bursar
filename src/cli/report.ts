@@ -33,7 +33,7 @@ const valuation = await valueTreasury(client, address, { exit: { ...DEFAULT_EXIT
 console.log(`\nTreasury ${valuation.address}`);
 console.log(`Valued at ${valuation.valuedAt}, selling over ${horizonDays} days\n`);
 console.log(
-  ["Asset".padEnd(12), "Paper".padStart(14), "Exit (est.)".padStart(14), "Haircut".padStart(9), "Pools".padStart(7), " Sources"].join(""),
+  ["Asset".padEnd(12), "Paper".padStart(14), "Exit (est.)".padStart(14), "Haircut".padStart(9), "Onchain only".padStart(14), "Pools".padStart(7), " Sources"].join(""),
 );
 for (const row of valuation.holdings) {
   const note =
@@ -44,21 +44,26 @@ for (const row of valuation.holdings) {
       usd(row.paperUsd).padStart(14),
       (row.kind === "not-assessed" ? "not assessed" : usd(row.exitUsd)).padStart(14),
       (row.kind === "not-assessed" || row.paperUsd <= 0 ? "-" : pct(1 - row.exitUsd / row.paperUsd)).padStart(9),
+      (row.kind === "not-assessed" ? "" : usd(row.onchainExitUsd ?? row.exitUsd)).padStart(14),
       note.padStart(7),
       ` [${row.sources.join(",")}]${row.priceSource === "pool" ? " (priced from its pool)" : ""}`,
     ].join(""),
   );
 }
-console.log("".padEnd(56, "-"));
+console.log("".padEnd(70, "-"));
 console.log(
   ["Total".padEnd(12), usd(valuation.paperUsd).padStart(14), usd(valuation.exitUsd).padStart(14),
-    (valuation.paperUsd > 0 ? pct(1 - valuation.exitUsd / valuation.paperUsd) : "-").padStart(9)].join(""),
+    (valuation.paperUsd > 0 ? pct(1 - valuation.exitUsd / valuation.paperUsd) : "-").padStart(9),
+    usd(valuation.onchainExitUsd ?? valuation.exitUsd).padStart(14)].join(""),
 );
 
 if (valuation.notAssessedUsd > 0) {
   console.log(`Not assessed (over the lookup limit, counted as zero at exit): ${usd(valuation.notAssessedUsd)}`);
 }
-console.log("Exit value counts onchain pool liquidity only. Tokens that also trade on centralised exchanges may be easier to sell than shown.");
+console.log(
+  "Exit value is the larger of what onchain pools would return and, for coins Coingecko lists, a share of their volume on all venues.\n" +
+    '"Onchain only" counts the pools alone: what a multisig can sell without an exchange account.',
+);
 
 const burn = Number(flag("burn") ?? 0);
 if (burn > 0) {

@@ -102,7 +102,8 @@ export class CoingeckoClient {
     const fetchedAt = new Date().toISOString();
     this.evidence.push({ id, path: fullPath, status, fetchedAt, replayed: false });
     if (this.mode === "record") this.writeRecording({ path: fullPath, status, recordedAt: fetchedAt, body });
-    if (status >= 400) throw new CoingeckoError(status, fullPath, `Coingecko ${status} for ${fullPath}`);
+    // Status 0 means the call never got an answer (timeouts or dropped connections on every attempt).
+    if (status >= 400 || status === 0) throw new CoingeckoError(status, fullPath, `Coingecko ${status || "no answer"} for ${fullPath}`);
     return { id, data: body as T };
   }
 
@@ -113,9 +114,19 @@ export class CoingeckoClient {
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       this.lastCallAt = Date.now();
 
-      const response = await this.fetchImpl(BASE_URL + fullPath, {
-        headers: { accept: "application/json", "x-cg-pro-api-key": this.apiKey ?? "" },
-      });
+      let response: Response;
+      try {
+        response = await this.fetchImpl(BASE_URL + fullPath, {
+          headers: { accept: "application/json", "x-cg-pro-api-key": this.apiKey ?? "" },
+          // A call that hangs must not hang a whole treasury check with it.
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch {
+        // A timeout or a dropped connection: try again, and report status 0 if it never works.
+        lastStatus = 0;
+        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+        continue;
+      }
       lastStatus = response.status;
       // Retry rate limits and server errors; anything else is final.
       if (response.status === 429 || response.status >= 500) {
