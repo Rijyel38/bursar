@@ -178,6 +178,7 @@ export class Agent {
     return this.serial(async () => {
       const active = this.options.store.openCase(this.options.address);
       if (!active) return null;
+      this.log("signer", `${label}: ${text.slice(0, 500)}`);
       // The label comes from our signer list, never from the message.
       return this.turn(active, `Message from ${label}:\n${text.slice(0, 2000)}`, { kind: "signer", label });
     });

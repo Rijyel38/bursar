@@ -134,6 +134,39 @@ test("the test token metadata says plainly that it is a test and not for sale", 
   assert.equal(image.headers.get("content-type"), "image/svg+xml");
 });
 
+test("the agent page shows the decision log, escapes free text, and is absent without a monitor", async () => {
+  const reports = new ReportService({ apiKey: "k", policy, compute: async (address) => report(address, []) });
+  const status = () => ({
+    address: VAULT,
+    policy,
+    intervalMinutes: 5,
+    agent: "live: creates real proposals; cannot vote",
+    telegram: "on",
+    openBreaches: [],
+    recentBreaches: [],
+    recentChecks: [{ id: 1, address: VAULT, at: "2026-12-10T07:51:11.000Z", ok: true, paperUsd: 188, exitUsd: 11.7, stablecoinUsd: 2.03, passed: true, failedRules: [], error: null }],
+    log: [
+      { id: 3, at: "2026-12-10T07:49:01.000Z", address: VAULT, kind: "executed", message: "Executed proposal 5 after the signers approved it.", data: null },
+      { id: 2, at: "2026-12-10T07:47:00.000Z", address: VAULT, kind: "signer", message: 'Signer 1: <script>alert("x")</script> do half', data: null },
+      { id: 1, at: "2026-12-10T07:46:40.000Z", address: VAULT, kind: "tool", message: "price_sale", data: { input: { symbol: "SOL", sell_usd: 0.22 } } },
+    ],
+    proposal: null,
+  });
+  const app = createApp({ reports, monitorStatus: status });
+  const response = await app.request("/agent");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Within policy/);
+  assert.match(html, /Executed proposal 5/);
+  assert.match(html, /Priced a specific sale/);
+  assert.ok(!html.includes('<script>alert("x")</script>'));
+  assert.match(html, /It cannot vote, approve or transfer/);
+  assert.match(await (await app.request("/")).text(), /href="\/agent"/);
+
+  const { app: bare } = appWith([]);
+  assert.equal((await bare.request("/agent")).status, 404);
+});
+
 test("unknown pages return 404 and the health check answers", async () => {
   const { app } = appWith([]);
   assert.equal((await app.request("/nope")).status, 404);
