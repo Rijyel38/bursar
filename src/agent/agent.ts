@@ -138,7 +138,11 @@ export interface AgentOptions {
   /** USDC's aggregated price, used for the peg check when the treasury holds no USDC to read it from. */
   getUsdcPriceUsd?: () => Promise<number>;
   /** Called with each model response. Used to measure runs; it cannot change them. */
-  onResponse?: (response: { model: string; stopReason: string | null; usage: { input_tokens: number; output_tokens: number } }) => void;
+  onResponse?: (response: {
+    model: string;
+    stopReason: string | null;
+    usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+  }) => void;
   now?: () => Date;
 }
 
@@ -347,6 +351,8 @@ export class Agent {
           betas: ["server-side-fallback-2026-07-01"],
           fallbacks: "default",
           output_config: { effort: "medium" },
+          // Each step of a turn resends the conversation so far; caching it makes later steps cheap.
+          cache_control: { type: "ephemeral" },
           system: SYSTEM,
           tools: TOOLS,
           messages,
