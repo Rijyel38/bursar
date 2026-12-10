@@ -220,6 +220,62 @@ test("the agent page shows the decision log, escapes free text, and is absent wi
   assert.equal((await bare.request("/agent")).status, 404);
 });
 
+test("the agent page groups the log into cases, with the outcome and transaction links; the home page leads with it", async () => {
+  const reports = new ReportService({ apiKey: "k", policy, compute: async (address) => report(address, []) });
+  const tx = "https://solscan.io/tx/3UfU1zFRuFoYx5YpCevwNfefN5BUQP3MzzDWatTcyV5mSAxALenY11BvfEsDRoNvVHY3SiTsS6mW37FaavJhcQZo";
+  const entry = (id: number, at: string, kind: string, message: string, data: unknown = null) => ({ id, at: `2026-12-10T${at}.000Z`, address: VAULT, kind, message, data });
+  const status = () => ({
+    address: VAULT,
+    policy,
+    intervalMinutes: 5,
+    agent: "live: creates real proposals; cannot vote",
+    telegram: "on",
+    openBreaches: [],
+    recentBreaches: [],
+    recentChecks: [],
+    cases: [
+      {
+        id: 1,
+        breachKey: "min_stablecoin_runway_months",
+        status: "closed" as const,
+        openedAt: "2026-12-10T07:39:12.000Z",
+        updatedAt: "2026-12-10T07:56:11.000Z",
+        proposal: { index: 5, status: "executed", symbol: "SOL", sellAmount: 0.00702, quotedProceedsUsd: 0.426, url: tx, dryRun: false },
+      },
+    ],
+    log: [
+      entry(9, "09:00:00", "refused", "A message from someone who is not a signer was refused."),
+      entry(8, "07:56:11", "breach-resolved", "Back within policy: min_stablecoin_runway_months."),
+      entry(7, "07:49:01", "executed", "Executed proposal 5 after the signers approved it.", { transaction: tx }),
+      entry(6, "07:47:18", "opened", "Opened proposal 5 for voting, on Signer 1's go-ahead.", { transaction: "javascript:alert(1)" }),
+      entry(5, "07:46:43", "draft", "Drafted proposal 5: sell 0.007020 SOL."),
+      entry(4, "07:46:40", "evidence", "Valued the treasury from 5 Coingecko API calls.", { calls: [{ id: "c1", path: "/onchain/wallets/x/balances", fetchedAt: "2026-12-10T07:46:39.000Z" }] }),
+      entry(3, "07:39:11", "breach-confirmed", "Stablecoins cover 1.6 months of spending; the policy asks for at least 2."),
+      entry(2, "07:34:11", "breach-seen", "Stablecoins cover 1.6 months of spending; the policy asks for at least 2."),
+    ],
+    proposal: null,
+  });
+  const app = createApp({ reports, monitorStatus: status });
+  const html = await (await app.request("/agent")).text();
+
+  assert.match(html, /Case 1: Stablecoin cover fell below the policy/);
+  assert.match(html, /<b>Proposal 5 executed:<\/b> sold 0\.007020 SOL for about \$0\.4260 of USDC/);
+  assert.equal(html.split(tx).length - 1, 2, "the execution is linked from the case outcome and from its log entry");
+  assert.ok(!html.includes("javascript:alert"), "only explorer links become links");
+  assert.match(html, /<b>c1<\/b> GET \/onchain\/wallets\/x\/balances/);
+  // The case runs from the first sighting of the breach to its resolution; the stranger's message is outside it.
+  const caseHtml = html.slice(html.indexOf('<section class="case">'), html.indexOf("</section>"));
+  assert.ok(caseHtml.indexOf("Breach seen") < caseHtml.indexOf("Drafted proposal") && caseHtml.indexOf("Drafted proposal") < caseHtml.indexOf("Back within policy"));
+  assert.ok(!caseHtml.includes("not a signer"));
+  assert.match(html, /Other log entries[\s\S]*not a signer/);
+  assert.match(html, /powered by <a href="https:\/\/www\.coingecko\.com\/en\/api\/"/);
+
+  const home = await (await app.request("/")).text();
+  assert.match(home, /<h1>A treasury agent for Solana multisigs<\/h1>/);
+  assert.match(home, /Latest case:<\/span> Stablecoin cover fell below the policy on 2026-12-10\. <b>Proposal 5 executed:/);
+  assert.match(home, /See every case, message and transaction/);
+});
+
 test("unknown pages return 404 and the health check answers", async () => {
   const { app } = appWith([]);
   assert.equal((await app.request("/nope")).status, 404);

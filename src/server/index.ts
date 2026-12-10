@@ -139,7 +139,9 @@ if (monitorAddress) {
     openBreaches: store.openBreaches(monitorAddress),
     recentBreaches: store.recentBreaches(monitorAddress, 10),
     recentChecks: store.recentChecks(monitorAddress, 12),
-    log: store.recentLog(monitorAddress, 80),
+    log: store.recentLog(monitorAddress, 200),
+    // The outline of each case. The conversation with the model stays private.
+    cases: store.recentCases(monitorAddress, 8).map(({ messages: _conversation, ...outline }) => outline),
     proposal: store.openCase(monitorAddress)?.proposal ?? null,
     attribution: "Powered by Coingecko API (https://www.coingecko.com/en/api/). Exit value and policy results are Bursar estimates.",
   });
