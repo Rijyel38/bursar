@@ -56,6 +56,7 @@ if (monitorAddress) {
   const botToken = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
   const publicUrl = (process.env.PUBLIC_URL ?? "").trim().replace(/\/$/, "");
   let bot: Bot | null = null;
+  let agentMode = "off";
   const monitor: Monitor = new Monitor({
     address: monitorAddress,
     store,
@@ -90,6 +91,7 @@ if (monitorAddress) {
           model: process.env.AGENT_MODEL || undefined,
         })
       : undefined;
+    if (agent) agentMode = live ? "live: creates real proposals; cannot vote" : "dry run: nothing is sent onchain";
     console.log(agent ? `The agent is on (onchain actions: ${live ? "LIVE" : "dry run"}).` : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
     bot = new Bot({
       agent,
@@ -110,6 +112,8 @@ if (monitorAddress) {
     address: monitorAddress,
     policy: monitorPolicy,
     intervalMinutes: minutes,
+    agent: agentMode,
+    telegram: bot ? "on" : "off",
     openBreaches: store.openBreaches(monitorAddress),
     recentBreaches: store.recentBreaches(monitorAddress, 10),
     recentChecks: store.recentChecks(monitorAddress, 12),
