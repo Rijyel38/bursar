@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { loadAgentKeypair } from "../solana/keys.js";
 import { SquadsActions } from "../solana/squads-actions.js";
-import { DryRunActions } from "../agent/actions.js";
+import { DryRunActions, type TreasuryActions } from "../agent/actions.js";
 import { Agent } from "../agent/agent.js";
 import { Bot } from "../telegram/bot.js";
 import { TelegramClient } from "../telegram/client.js";
@@ -46,7 +46,13 @@ if (monitorAddress) {
   const store = new Store(`${process.env.DATA_DIR || "./data"}/bursar.sqlite`);
   const minutes = Math.max(1, Number(process.env.MONITOR_INTERVAL_MINUTES || 5));
   // Telegram is optional: with a bot token and a signer list, signers are told about breaches.
-  const signers = parseSigners(process.env.TELEGRAM_SIGNERS ?? "");
+  // A mistake in these settings turns the bot off; it must not take the public site down.
+  let signers: ReturnType<typeof parseSigners> = [];
+  try {
+    signers = parseSigners(process.env.TELEGRAM_SIGNERS ?? "");
+  } catch (error) {
+    console.error(`Telegram is off because of a settings mistake. ${error instanceof Error ? error.message : ""}`);
+  }
   const botToken = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
   const publicUrl = (process.env.PUBLIC_URL ?? "").trim().replace(/\/$/, "");
   let bot: Bot | null = null;
@@ -59,15 +65,21 @@ if (monitorAddress) {
   if (botToken && signers.length) {
     // With an Anthropic key the agent works breaches with the signers. Its onchain actions
     // are dry runs unless AGENT_ACTIONS=live, which needs the multisig address and the agent's key.
-    const live = process.env.AGENT_ACTIONS === "live";
-    const actions = live
-      ? new SquadsActions({
+    let live = process.env.AGENT_ACTIONS === "live";
+    let actions: TreasuryActions = new DryRunActions();
+    if (live) {
+      try {
+        actions = new SquadsActions({
           connection: new Connection(config.solanaRpcUrl, "confirmed"),
           agent: loadAgentKeypair(config.agentKeypairPath),
           multisig: new PublicKey(process.env.MULTISIG_ADDRESS ?? ""),
           jupiterApiKey: config.jupiterApiKey,
-        })
-      : new DryRunActions();
+        });
+      } catch (error) {
+        live = false;
+        console.error(`Live actions are off because of a settings mistake; using dry runs. ${error instanceof Error ? error.message : ""}`);
+      }
+    }
     const agent = process.env.ANTHROPIC_API_KEY
       ? new Agent({
           client: new Anthropic(),
