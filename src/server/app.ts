@@ -4,8 +4,8 @@ import { CoingeckoError } from "../coingecko/client.js";
 import { TEST_TOKEN, TEST_TOKEN_DISCLOSURE } from "../demo.js";
 import { checkPolicy } from "../policy/check.js";
 import type { Policy } from "../policy/policy.js";
-import { renderHome, renderMessage, renderReport, type Preset } from "./render.js";
-import { renderAgentPage, type AgentPageData } from "./render-agent.js";
+import { renderHome, renderMessage, renderReport, type HomeAgent, type Preset } from "./render.js";
+import { latestCaseLine, renderAgentPage, verdictOf, type AgentPageData } from "./render-agent.js";
 import { BusyError, InvalidAddressError, isSolanaAddress, RateLimiter, type ReportService } from "./report-service.js";
 
 export { TEST_TOKEN } from "../demo.js";
@@ -43,7 +43,14 @@ export function createApp(options: AppOptions): Hono {
 
   app.get("/health", (c) => c.json({ ok: true, startedAt: startedAt.toISOString() }));
 
-  app.get("/", (c) => c.html(renderHome({ presets, agent: !!options.monitorStatus })));
+  // What the home page says about the running agent, if there is one.
+  const homeAgent = (): HomeAgent | undefined => {
+    if (!options.monitorStatus) return undefined;
+    const status = options.monitorStatus() as AgentPageData;
+    return { address: status.address, intervalMinutes: status.intervalMinutes, verdict: verdictOf(status), latestCaseHtml: latestCaseLine(status) };
+  };
+
+  app.get("/", (c) => c.html(renderHome({ presets, agent: homeAgent() })));
 
   // What the monitor has seen lately: checks, breaches and its decision log.
   app.get("/agent", (c) =>
@@ -79,7 +86,7 @@ export function createApp(options: AppOptions): Hono {
   app.get("/report", (c) => {
     const address = (c.req.query("address") ?? "").trim();
     if (!isSolanaAddress(address)) {
-      return c.html(renderHome({ presets, error: "That does not look like a Solana address. Paste the full address.", address }), 400);
+      return c.html(renderHome({ presets, agent: homeAgent(), error: "That does not look like a Solana address. Paste the full address.", address }), 400);
     }
     return c.redirect(`/report/${address}`);
   });

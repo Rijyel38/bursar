@@ -239,6 +239,14 @@ export class Store {
     return row ? this.toCase(row) : null;
   }
 
+  /** The latest cases, newest first, open or closed. */
+  recentCases(address: string, limit = 10): CaseRow[] {
+    return this.db
+      .prepare("SELECT * FROM cases WHERE address = ? ORDER BY id DESC LIMIT ?")
+      .all(address, limit)
+      .map((r) => this.toCase(r));
+  }
+
   createCase(address: string, breachKey: string, at: string): CaseRow {
     const result = this.db
       .prepare("INSERT INTO cases (address, breach_key, status, opened_at, updated_at) VALUES (?,?,'open',?,?)")

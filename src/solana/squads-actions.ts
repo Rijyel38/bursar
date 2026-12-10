@@ -221,8 +221,9 @@ export class SquadsActions implements TreasuryActions {
 
     // One transaction when it fits, so the proposal can never be created against an RPC
     // node that has not yet seen the vault transaction.
+    let signature: string;
     if (this.fits([createVaultTransaction, createDraft])) {
-      await this.send([createVaultTransaction, createDraft]);
+      signature = await this.send([createVaultTransaction, createDraft]);
     } else {
       if (!this.fits([createVaultTransaction])) throw new Error("The swap is too large for a vault transaction.");
       await this.send([createVaultTransaction]);
@@ -230,12 +231,12 @@ export class SquadsActions implements TreasuryActions {
         if (attempt >= 20) throw new Error("Timed out waiting for the vault transaction to be visible.");
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
-      await this.send([createDraft]);
+      signature = await this.send([createDraft]);
     }
 
     const proposalIndex = Number(transactionIndex);
     this.minOut.set(proposalIndex, swap.minOutAmount);
-    return { proposalIndex, quotedProceedsUsd: quotedUsd, url: this.squadsUrl(), dryRun: false };
+    return { proposalIndex, quotedProceedsUsd: quotedUsd, url: this.squadsUrl(), transaction: explorer(signature), dryRun: false };
   }
 
   async activate(draft: DraftedProposal): Promise<ActivateResult> {
@@ -263,7 +264,7 @@ export class SquadsActions implements TreasuryActions {
       transactionIndex: BigInt(target),
     });
     await connection.confirmTransaction(signature, "confirmed");
-    return { proposalIndex: target, redrafted, quotedProceedsUsd: quotedUsd, url: this.squadsUrl(), dryRun: false };
+    return { proposalIndex: target, redrafted, quotedProceedsUsd: quotedUsd, url: this.squadsUrl(), transaction: explorer(signature), dryRun: false };
   }
 
   async status(proposalIndex: number): Promise<ProposalStatus> {
@@ -274,7 +275,7 @@ export class SquadsActions implements TreasuryActions {
     return known.find((status) => status === kind) ?? "unknown";
   }
 
-  async execute(proposalIndex: number): Promise<{ url: string | null; dryRun: boolean }> {
+  async execute(proposalIndex: number): Promise<{ url: string | null; transaction?: string; dryRun: boolean }> {
     const { connection, agent } = this.options;
     const { instruction, lookupTableAccounts } = await multisig.instructions.vaultTransactionExecute({
       connection,
@@ -301,6 +302,6 @@ export class SquadsActions implements TreasuryActions {
     const signature = await connection.sendTransaction(tx);
     const result = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
     if (result.value.err) throw new Error(`Execution failed: ${JSON.stringify(result.value.err)}`);
-    return { url: explorer(signature), dryRun: false };
+    return { url: explorer(signature), transaction: explorer(signature), dryRun: false };
   }
 }

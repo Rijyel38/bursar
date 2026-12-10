@@ -96,6 +96,12 @@ form.burn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px
 form.burn label{color:var(--muted);font-size:14px}
 form.burn input{width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:14px var(--mono)}
 form.burn button{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:600 14px system-ui,sans-serif;cursor:pointer}
+.card.live{border-left:4px solid var(--accent);margin-bottom:8px}
+.card.live p{margin:0 0 10px}
+.card.live p:last-child{margin-bottom:0}
+.livehead .verdict{margin:0 8px 0 0}
+a.cta{display:inline-block;padding:10px 16px;border-radius:8px;background:var(--accent);color:var(--surface);font:600 15px system-ui,sans-serif;text-decoration:none}
+a.tx{font:13px system-ui,sans-serif;white-space:nowrap}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 ul.presets{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
 ul.presets a{font:14px var(--mono)}
@@ -140,27 +146,45 @@ export interface Preset {
   label: string;
 }
 
-export function renderHome(options: { presets: Preset[]; error?: string; address?: string; agent?: boolean }): string {
+/** What the home page says about the running agent. `latestCaseHtml` is already-escaped HTML. */
+export interface HomeAgent {
+  address: string;
+  intervalMinutes: number;
+  verdict: { text: string; ok: boolean };
+  latestCaseHtml: string | null;
+}
+
+export function renderHome(options: { presets: Preset[]; error?: string; address?: string; agent?: HomeAgent }): string {
   const presets = options.presets.length
     ? `<p class="hint">Or try one of these public addresses:</p>
 <ul class="presets">${options.presets
         .map((p) => `<li><a href="/report/${esc(p.address)}">${esc(shortAddress(p.address))}</a> <span class="small">${esc(p.label)}</span></li>`)
         .join("")}</ul>`
     : "";
+  const agent = options.agent;
   return layout(
-    "Bursar: what is a treasury really worth?",
-    `<h1>What could this treasury actually be sold for?</h1>
-<p class="lead">A dashboard says a treasury holds millions. Much of that can be a thinly traded token nobody could sell at that price. Paste any Solana address to see its paper value next to its exit value.</p>
+    "Bursar: a treasury agent for Solana multisigs",
+    `<h1>A treasury agent for Solana multisigs</h1>
+<p class="lead">Bursar watches a team's Squads treasury against the team's own written policy. It values each holding at what it could really be sold for, using pool data from the Coingecko API. When the policy breaks, it drafts the fix as a Squads proposal, works it out with the signers, and executes once they approve. It can never vote.</p>
 ${options.error ? `<p class="error" role="alert">${esc(options.error)}</p>` : ""}
+${
+      agent
+        ? `<div class="card live">
+<p class="livehead"><span class="verdict ${agent.verdict.ok ? "pass" : "fail"}">${esc(agent.verdict.text)}</span> Live on Solana mainnet, watching <a class="addr" href="/report/${esc(agent.address)}">${esc(shortAddress(agent.address))}</a> every ${esc(agent.intervalMinutes)} minutes.</p>
+${agent.latestCaseHtml ? `<p><span class="small">Latest case:</span> ${agent.latestCaseHtml}</p>` : `<p class="small">No policy breach has been confirmed yet.</p>`}
+<p><a class="cta" href="/agent">See every case, message and transaction</a></p>
+</div>`
+        : ""
+    }
+<h2>What could a treasury actually be sold for?</h2>
+<p class="small">A dashboard values a treasury at price times balance. For a thinly traded token, that number cannot be realised: selling moves the price. Paste any Solana address to see its paper value next to its exit value, and how it would stand against a spending policy.</p>
 <div class="card">
 ${lookupForm(options.address)}
-<p class="hint">Read-only. Nothing is signed and no wallet is connected. A large wallet can take up to 30 seconds the first time.</p>
+<p class="hint">Read-only. Nothing is signed and no wallet is connected. A large wallet takes a few seconds the first time.</p>
 ${presets}
 </div>
-${options.agent ? `<h2>The agent</h2>
-<p class="small">Bursar also acts on what it finds. It watches a live Squads multisig against a written policy, drafts the fixing proposal when the policy breaks, and negotiates it with the signers. It can never vote. <a href="/agent">See the agent's decision log</a>.</p>` : ""}
 <h2>How the estimate works</h2>
-<p class="small">For each holding, Bursar looks up the token's pools through the Coingecko API and counts only what a seller would really receive: liquidity in USDC, USDT or SOL. Pools with a fixed price curve are valued from their balances. Concentrated pools are valued from traded volume over the selling period. The result is checked against an example policy.</p>`,
+<p class="small">For each holding, Bursar looks up the token's pools through the Coingecko API and counts only what a seller would really receive: liquidity in USDC, USDT or SOL. Pools with a fixed price curve are valued from their balances. Concentrated pools are valued from traded volume over the selling period. For coins Coingecko lists, volume on all venues counts too, and the report shows the onchain-only figure beside it: what a multisig can sell without an exchange account. These are Bursar's estimates, not Coingecko figures.</p>`,
   );
 }
 

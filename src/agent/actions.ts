@@ -21,6 +21,8 @@ export interface DraftResult {
   quotedProceedsUsd: number;
   /** Where a signer can see it. */
   url: string | null;
+  /** Explorer link to the transaction that created it. Absent on a dry run. */
+  transaction?: string;
   /** True when nothing was sent onchain. */
   dryRun: boolean;
 }
@@ -40,6 +42,8 @@ export interface ActivateResult {
   redrafted: boolean;
   quotedProceedsUsd: number;
   url: string | null;
+  /** Explorer link to the transaction that opened it. Absent on a dry run. */
+  transaction?: string;
   dryRun: boolean;
 }
 
@@ -53,7 +57,7 @@ export interface TreasuryActions {
   /** Where the proposal stands onchain. */
   status(proposalIndex: number): Promise<ProposalStatus>;
   /** Executes a proposal the signers have approved. */
-  execute(proposalIndex: number): Promise<{ url: string | null; dryRun: boolean }>;
+  execute(proposalIndex: number): Promise<{ url: string | null; transaction?: string; dryRun: boolean }>;
 }
 
 /** Sends nothing onchain. Used by tests, by the scenario runs, and when live actions are off. */

@@ -283,7 +283,7 @@ export class Agent {
         try {
           const done = await actions.execute(proposal.index);
           finish("executed", done.url);
-          this.log("executed", `Executed proposal ${proposal.index} after the signers approved it.`, { dryRun: done.dryRun });
+          this.log("executed", `Executed proposal ${proposal.index} after the signers approved it.`, { dryRun: done.dryRun, transaction: done.transaction ?? done.url });
           return [
             `Proposal ${proposal.index} was approved and I have executed it: sold ${proposal.sellAmount.toFixed(6)} ${proposal.symbol} for about $${proposal.quotedProceedsUsd.toFixed(2)} of USDC.`,
             ...(done.url ? [done.url] : []),
@@ -427,7 +427,12 @@ export class Agent {
 
   private async report(state: { report: Report | null }): Promise<Report> {
     // One valuation per turn, so every figure in a reply describes the same moment.
-    state.report ??= await this.options.getReport();
+    if (!state.report) {
+      state.report = await this.options.getReport();
+      // Keep the calls behind this turn's figures, so the source ids in the reply can be traced.
+      const calls = state.report.evidence.map(({ id, path, fetchedAt }) => ({ id, path, fetchedAt }));
+      if (calls.length) this.log("evidence", `Valued the treasury from ${calls.length} Coingecko API calls.`, { calls });
+    }
     return state.report;
   }
 
@@ -552,6 +557,7 @@ export class Agent {
         reason: input.reason,
         sale: describeSale(sale),
         dryRun: drafted.dryRun,
+        transaction: drafted.transaction ?? null,
       });
       return {
         drafted: true,
@@ -592,6 +598,7 @@ export class Agent {
       this.log("opened", `Opened proposal ${opened.proposalIndex} for voting, on ${trigger.label}'s go-ahead.`, {
         dryRun: opened.dryRun,
         redrafted: opened.redrafted,
+        transaction: opened.transaction ?? null,
       });
       return {
         opened: true,
