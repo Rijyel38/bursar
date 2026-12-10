@@ -5,6 +5,9 @@ import { loadPolicy } from "../policy/policy.js";
 import { createApp } from "./app.js";
 import { Monitor } from "../monitor/monitor.js";
 import { Store } from "../monitor/store.js";
+import { Bot } from "../telegram/bot.js";
+import { TelegramClient } from "../telegram/client.js";
+import { parseSigners } from "../telegram/signers.js";
 import { computeReport, isSolanaAddress, ReportService } from "./report-service.js";
 
 const config = loadConfig();
@@ -36,11 +39,30 @@ if (monitorAddress) {
   const monitorPolicy = loadPolicy(process.env.MONITOR_POLICY_PATH || "./policies/demo-vault.yaml");
   const store = new Store(`${process.env.DATA_DIR || "./data"}/bursar.sqlite`);
   const minutes = Math.max(1, Number(process.env.MONITOR_INTERVAL_MINUTES || 5));
-  const monitor = new Monitor({
+  // Telegram is optional: with a bot token and a signer list, signers are told about breaches.
+  const signers = parseSigners(process.env.TELEGRAM_SIGNERS ?? "");
+  const botToken = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  const publicUrl = (process.env.PUBLIC_URL ?? "").trim().replace(/\/$/, "");
+  let bot: Bot | null = null;
+  const monitor: Monitor = new Monitor({
     address: monitorAddress,
     store,
     compute: (address) => computeReport({ apiKey, policy: monitorPolicy, address }),
+    onEvent: (event) => bot?.announce(event),
   });
+  if (botToken && signers.length) {
+    bot = new Bot({
+      telegram: new TelegramClient(botToken),
+      signers,
+      latestReport: () => monitor.lastReport,
+      reportUrl: publicUrl ? `${publicUrl}/report/${monitorAddress}` : undefined,
+      log: (entry) => store.addLog({ at: new Date().toISOString(), address: monitorAddress, ...entry }),
+    });
+    void bot.listen();
+    console.log(`Telegram bot is listening for ${signers.length} signer entr${signers.length === 1 ? "y" : "ies"}.`);
+  } else {
+    console.log("Telegram is off: set TELEGRAM_BOT_TOKEN and TELEGRAM_SIGNERS to turn it on.");
+  }
   monitor.start(minutes * 60_000);
   monitorStatus = () => ({
     address: monitorAddress,
