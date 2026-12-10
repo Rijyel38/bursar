@@ -9,7 +9,7 @@ import { Store } from "../monitor/store.js";
 import { checkPolicy } from "../policy/check.js";
 import { parsePolicy } from "../policy/policy.js";
 import type { Report } from "../server/report-service.js";
-import { DEFAULT_EXIT_OPTIONS, estimateExit, type ExitPool } from "../valuation/exit.js";
+import { DEFAULT_EXIT_OPTIONS, estimateExit, USDC_MINT, type ExitPool } from "../valuation/exit.js";
 import type { TreasuryValuation, ValuedHolding } from "../valuation/treasury.js";
 import { DryRunActions } from "./actions.js";
 import { Agent } from "./agent.js";
@@ -25,8 +25,13 @@ function row(mint: string, symbol: string, kind: ValuedHolding["kind"], balance:
   return { holding, kind, paperUsd, exitUsd: estimate ? estimate.exitUsd : paperUsd, estimate, exitPools: pools, poolsCounted: pools.length, poolsIgnored: 0, priceSource: "wallet", sources: ["c1"] };
 }
 
-function breachedTreasury(): Report {
-  const holdings = [row(WRAPPED_SOL_MINT, "SOL", "token", 0.5, 60, deep), row("usdc", "USDC", "stablecoin", 0.6, 1), row("thin", "THIN", "token", 200_000_000, 0.0000009, thin)];
+function breachedTreasury(change: { usdcPrice?: number; extra?: ValuedHolding[] } = {}): Report {
+  const holdings = [
+    row(WRAPPED_SOL_MINT, "SOL", "token", 0.5, 60, deep),
+    row(USDC_MINT, "USDC", "stablecoin", 0.6, change.usdcPrice ?? 1),
+    row("thin", "THIN", "token", 200_000_000, 0.0000009, thin),
+    ...(change.extra ?? []),
+  ];
   const sum = (pick: (h: ValuedHolding) => number) => holdings.reduce((t, h) => t + pick(h), 0);
   const policy = parsePolicy("monthly_burn_usd: 1\nrules:\n  min_stablecoin_runway_months: 2\n");
   const valuation: TreasuryValuation = { address: VAULT, valuedAt: "t", holdings, paperUsd: sum((h) => h.paperUsd), exitUsd: sum((h) => h.exitUsd), stablecoinUsd: 0.6, notAssessedUsd: 0, options: DEFAULT_EXIT_OPTIONS };
@@ -55,18 +60,54 @@ function scriptedModel(steps: Step[]) {
   return { client: { beta: { messages: { create } } } as unknown as Anthropic, seen, requests: () => requests };
 }
 
-function setup(steps: Step[]) {
+function setup(steps: Step[], treasury: Report = breachedTreasury()) {
   const model = scriptedModel(steps);
   const store = new Store(":memory:");
   const actions = new DryRunActions();
-  const agent = new Agent({ client: model.client, store, address: VAULT, getReport: async () => breachedTreasury(), actions });
+  const agent = new Agent({ client: model.client, store, address: VAULT, getReport: async () => treasury, actions });
   return { agent, store, actions, model };
 }
+
+test("no swap into USDC is drafted while USDC is off its peg, even when a signer asks", async () => {
+  const { agent, actions, model } = setup(
+    [
+      { tool: "list_sale_options" },
+      { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.7, reason: "fix" } },
+      { say: "USDC is off its peg." },
+      { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.7, reason: "signer insists" } },
+      { say: "Still blocked." },
+    ],
+    breachedTreasury({ usdcPrice: 0.97 }),
+  );
+  await agent.onBreach("min_stablecoin_runway_months", "x");
+  await agent.onSignerMessage("Signer 1", "draft it anyway");
+  assert.equal(actions.drafted.length, 0);
+  assert.match(model.seen[0]?.content ?? "", /"on_peg":false/);
+  assert.match(model.seen[1]?.content ?? "", /USDC is priced at \$0\.9700/);
+  assert.equal(model.seen[2]?.isError, true);
+});
+
+test("a look-alike token cannot be sold by borrowing a real symbol", async () => {
+  // Anyone can mint a token called "SOL". With two holdings sharing the symbol, the symbol alone is refused.
+  const fake = row("FakeSo1Mint", "SOL", "token", 1000, 5, deep);
+  const { agent, actions, model } = setup(
+    [
+      { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.7, reason: "fix" } },
+      { tool: "draft_swap_proposal", input: { asset: WRAPPED_SOL_MINT, sell_usd: 1.7, reason: "fix" } },
+      { say: "Drafted." },
+    ],
+    breachedTreasury({ extra: [fake] }),
+  );
+  await agent.onBreach("min_stablecoin_runway_months", "x");
+  assert.match(model.seen[0]?.content ?? "", /More than one holding has the symbol/);
+  assert.equal(actions.drafted.length, 1);
+  assert.equal(actions.drafted[0]?.inputMint, WRAPPED_SOL_MINT);
+});
 
 test("a breach opens a case; the fixing sale is drafted and the reply goes to the signers", async () => {
   const { agent, actions, store, model } = setup([
     { tool: "list_sale_options" },
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fixes the stablecoin rule" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.54, reason: "fixes the stablecoin rule" } },
     { say: "Drafted a SOL sale." },
   ]);
   const reply = await agent.onBreach("min_stablecoin_runway_months", "Stablecoins cover 0.6 months.");
@@ -79,7 +120,7 @@ test("a breach opens a case; the fixing sale is drafted and the reply goes to th
 });
 
 test("the model cannot draft a sale that breaks the price-impact limit", async () => {
-  const { agent, actions, model } = setup([{ tool: "draft_swap_proposal", input: { symbol: "THIN", sell_usd: 100, reason: "biggest holding" } }, { say: "ok" }]);
+  const { agent, actions, model } = setup([{ tool: "draft_swap_proposal", input: { asset: "THIN", sell_usd: 100, reason: "biggest holding" } }, { say: "ok" }]);
   await agent.onBreach("min_stablecoin_runway_months", "x");
   assert.equal(actions.drafted.length, 0);
   assert.equal(model.seen[0]?.isError, true);
@@ -87,7 +128,7 @@ test("the model cannot draft a sale that breaks the price-impact limit", async (
 });
 
 test("without a signer asking, the model cannot draft a sale that leaves the policy broken", async () => {
-  const { agent, actions, model } = setup([{ tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 0.5, reason: "half" } }, { say: "ok" }]);
+  const { agent, actions, model } = setup([{ tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 0.5, reason: "half" } }, { say: "ok" }]);
   await agent.onBreach("min_stablecoin_runway_months", "x");
   assert.equal(actions.drafted.length, 0);
   assert.match(model.seen[0]?.content ?? "", /only a signer can ask/);
@@ -95,7 +136,7 @@ test("without a signer asking, the model cannot draft a sale that leaves the pol
 
 test("the model cannot open a proposal for voting on its own", async () => {
   const { agent, actions, model } = setup([
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.54, reason: "fix" } },
     { tool: "open_proposal_for_voting" },
     { say: "ok" },
   ]);
@@ -107,9 +148,9 @@ test("the model cannot open a proposal for voting on its own", async () => {
 
 test("in reply to a signer, a smaller sale can be drafted and the draft opened", async () => {
   const { agent, actions, store } = setup([
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.54, reason: "fix" } },
     { say: "Drafted." },
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 0.77, reason: "signer asked for half" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 0.77, reason: "signer asked for half" } },
     { tool: "open_proposal_for_voting" },
     { say: "Opened." },
   ]);
@@ -123,7 +164,7 @@ test("in reply to a signer, a smaller sale can be drafted and the draft opened",
 
 test("an opened proposal is executed only after the signers approve it, and only once", async () => {
   const { agent, actions } = setup([
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.54, reason: "fix" } },
     { say: "Drafted." },
     { tool: "open_proposal_for_voting" },
     { say: "Opened." },
@@ -144,7 +185,7 @@ test("an opened proposal is executed only after the signers approve it, and only
 
 test("a rejected proposal is reported and nothing is executed", async () => {
   const { agent, actions } = setup([
-    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { tool: "draft_swap_proposal", input: { asset: "SOL", sell_usd: 1.54, reason: "fix" } },
     { say: "Drafted." },
     { tool: "open_proposal_for_voting" },
     { say: "Opened." },
