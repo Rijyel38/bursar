@@ -13,7 +13,7 @@ export function renderProposal(report: Report): string {
   const { shortfallUsd, targetUsd, options } = remedyOptions(report);
 
   const intro = `<h2>What Bursar would propose</h2>
-<p class="small">The policy asks for ${esc(minimum)} months of spending in stablecoins. Bursar's agent answers a shortfall by selling one holding into USDC, sized to raise the gap plus a 20% margin, and only within its limits: at most 2% lost to price impact, and 0.02 SOL kept for fees. The options below come from the same code the agent uses, priced through each holding's onchain pools. Nothing is drafted here, and no model is involved.</p>`;
+<p class="small">The policy asks for ${esc(minimum)} months of spending in stablecoins. Bursar's agent answers a shortfall by selling one holding into USDC, sized to raise the gap plus a 20% margin, and only within its limits: at most 2% lost to price impact, and 0.02 SOL kept for fees. The options below come from the same code the agent uses, priced through each holding's onchain pools. "Lost (est.)" is the 30-day exit estimate, not the impact of one instant swap; before drafting, the agent gets a live Jupiter quote and refuses if it is more than 2% below the estimate. Nothing is drafted here, and no model is involved.</p>`;
 
   if (shortfallUsd <= 0) {
     return `${intro}<p class="small"><b>Nothing to propose.</b> Stablecoins already cover ${esc((report.valuation.stablecoinUsd / report.policy.monthlyBurnUsd).toFixed(1))} months.</p>`;
@@ -42,7 +42,7 @@ export function renderProposal(report: Report): string {
 <p class="small">Stablecoins are ${usd(shortfallUsd)} short of the policy; a sale should raise ${usd(targetUsd)}.</p>
 ${verdict}
 <div class="tablewrap"><table>
-<thead><tr><th>Sell</th><th>Market value</th><th>Returns (est.)</th><th>Price impact</th><th>Verdict</th><th>Why</th></tr></thead>
+<thead><tr><th>Sell</th><th>Market value</th><th>Returns (est.)</th><th>Lost (est.)</th><th>Verdict</th><th>Why</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>
 ${options.length > MAX_SHOWN ? `<p class="small">${options.length - MAX_SHOWN} more holdings were priced and are not shown.</p>` : ""}`;

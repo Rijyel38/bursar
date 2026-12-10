@@ -31,6 +31,24 @@ Three things went wrong in that run, and all are still visible in the case log:
 - Because of that delay, the signer's "do half" was sent before the agent's draft arrived, so the conversation reads out of order. A go-ahead sent before a draft was shown can no longer open it.
 - The swap landed the treasury at 2.03 months, closer to the limit than intended. The safety margin on sale sizes was raised from 10% to 20%.
 
+## Screenshots
+
+The home page, with the agent's live status and latest case:
+
+![Bursar home page](docs/screenshots/1-home.png)
+
+A report on a public wallet of about $42M: paper value, exit value across all venues, and what a multisig could sell through onchain pools alone, checked against an example policy:
+
+![Report on a $42M wallet](docs/screenshots/2-report.png)
+
+The agent's case log from the mainnet run. It drafts the sale, explains why it rejected the test token, then answers a signer who asked for half:
+
+![The agent drafts a proposal and answers a signer](docs/screenshots/3-negotiation.png)
+
+On the signer's go-ahead it opens the proposal for voting; after both signers approve in Squads, it executes the swap and the treasury is back within policy:
+
+![The proposal is opened, approved and executed](docs/screenshots/4-executed.png)
+
 ## Why exit value
 
 A dashboard values a treasury at market price times balance. For a thinly traded token, that number cannot be realised: selling moves the price. The demo vault shows the gap. Its test token is worth about $183 at its pool price, and about $6 if it were actually sold into that pool. A treasury that counts the $183 towards its runway is wrong about how long it can keep paying people.
