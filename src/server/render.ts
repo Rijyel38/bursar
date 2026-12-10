@@ -95,7 +95,7 @@ ul.presets a{font:14px var(--mono)}
 @media (max-width:640px){.figures{grid-template-columns:1fr}.bars{width:90px}}
 `;
 
-function layout(title: string, body: string): string {
+export function layout(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -133,7 +133,7 @@ export interface Preset {
   label: string;
 }
 
-export function renderHome(options: { presets: Preset[]; error?: string; address?: string }): string {
+export function renderHome(options: { presets: Preset[]; error?: string; address?: string; agent?: boolean }): string {
   const presets = options.presets.length
     ? `<p class="hint">Or try one of these public addresses:</p>
 <ul class="presets">${options.presets
@@ -150,6 +150,8 @@ ${lookupForm(options.address)}
 <p class="hint">Read-only. Nothing is signed and no wallet is connected. A large wallet can take up to 30 seconds the first time.</p>
 ${presets}
 </div>
+${options.agent ? `<h2>The agent</h2>
+<p class="small">Bursar also acts on what it finds. It watches a live Squads multisig against a written policy, drafts the fixing proposal when the policy breaks, and negotiates it with the signers. It can never vote. <a href="/agent">See the agent's decision log</a>.</p>` : ""}
 <h2>How the estimate works</h2>
 <p class="small">For each holding, Bursar looks up the token's pools through the Coingecko API and counts only what a seller would really receive: liquidity in USDC, USDT or SOL. Pools with a fixed price curve are valued from their balances. Concentrated pools are valued from traded volume over the selling period. The result is checked against an example policy.</p>`,
   );

@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { CoingeckoError } from "../coingecko/client.js";
 import { renderHome, renderMessage, renderReport, type Preset } from "./render.js";
+import { renderAgentPage, type AgentPageData } from "./render-agent.js";
 import { BusyError, InvalidAddressError, isSolanaAddress, RateLimiter, type ReportService } from "./report-service.js";
 
 /** The disclosed test token in the demo treasury. It has no value and is not for sale. */
@@ -38,9 +39,15 @@ export function createApp(options: AppOptions): Hono {
 
   app.get("/health", (c) => c.json({ ok: true, startedAt: startedAt.toISOString() }));
 
-  app.get("/", (c) => c.html(renderHome({ presets })));
+  app.get("/", (c) => c.html(renderHome({ presets, agent: !!options.monitorStatus })));
 
   // What the monitor has seen lately: checks, breaches and its decision log.
+  app.get("/agent", (c) =>
+    options.monitorStatus
+      ? c.html(renderAgentPage(options.monitorStatus() as AgentPageData))
+      : c.html(renderMessage("No agent here", "This deployment only serves reports."), 404),
+  );
+
   app.get("/api/monitor", (c) =>
     options.monitorStatus ? c.json(options.monitorStatus()) : c.json({ error: "No monitor is running on this deployment." }, 404),
   );
