@@ -374,6 +374,9 @@ export class Agent {
         valued_at: valuation.valuedAt,
         paper_usd: round(valuation.paperUsd),
         exit_usd: round(valuation.exitUsd),
+        onchain_exit_usd: round(valuation.onchainExitUsd ?? valuation.exitUsd),
+        exit_note:
+          "exit_usd counts onchain pools and, for listed coins, a share of volume on all venues. onchain_exit_usd counts pools alone: what this multisig can sell by itself, and what your sale options are priced with.",
         stablecoins_usd: round(valuation.stablecoinUsd),
         monthly_burn_usd: policy.monthlyBurnUsd,
         paper_runway_months: round(check.paperRunwayMonths),
@@ -386,6 +389,7 @@ export class Agent {
             kind: h.kind,
             paper_usd: round(h.paperUsd),
             exit_usd: round(h.exitUsd),
+            onchain_exit_usd: round(h.onchainExitUsd ?? h.exitUsd),
             haircut_percent: h.paperUsd > 0 ? round((1 - h.exitUsd / h.paperUsd) * 100) : null,
             price_usd: h.holding.priceUsd,
             sources: h.sources,

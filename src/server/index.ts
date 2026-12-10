@@ -2,7 +2,7 @@
 import { serve } from "@hono/node-server";
 import { loadConfig } from "../config.js";
 import { getAggregatedPriceUsd } from "../coingecko/price.js";
-import { loadPolicy } from "../policy/policy.js";
+import { loadPolicy, type Policy } from "../policy/policy.js";
 import { createApp } from "./app.js";
 import { Monitor } from "../monitor/monitor.js";
 import { Store } from "../monitor/store.js";
@@ -39,11 +39,14 @@ const presets = (process.env.PRESET_ADDRESSES ?? "")
 // The monitor watches one treasury against its own policy. Optional: without
 // MONITOR_ADDRESS the app only serves reports.
 let monitorStatus: (() => unknown) | undefined;
+const ownPolicies: Record<string, Policy> = {};
 const monitorAddress = (process.env.MONITOR_ADDRESS ?? "").trim();
 if (monitorAddress) {
   if (!isSolanaAddress(monitorAddress)) throw new Error("MONITOR_ADDRESS is not a Solana address.");
   const apiKey = config.coingeckoApiKey;
   const monitorPolicy = loadPolicy(process.env.MONITOR_POLICY_PATH || "./policies/demo-vault.yaml");
+  // The public report for this address is checked against the same policy the agent uses.
+  ownPolicies[monitorAddress] = monitorPolicy;
   const store = new Store(`${process.env.DATA_DIR || "./data"}/bursar.sqlite`);
   const minutes = Math.max(1, Number(process.env.MONITOR_INTERVAL_MINUTES || 5));
   // Telegram is optional: with a bot token and a signer list, signers are told about breaches.
@@ -132,5 +135,5 @@ if (monitorAddress) {
 }
 
 const port = Number(process.env.PORT || 8787);
-const app = createApp({ reports, presets, monitorStatus });
+const app = createApp({ reports, presets, monitorStatus, ownPolicies });
 serve({ fetch: app.fetch, port }, () => console.log(`Bursar is listening on http://localhost:${port}`));

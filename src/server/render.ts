@@ -4,6 +4,7 @@
 // Token names and symbols come from onchain metadata that anyone can set, so every
 // value that reaches the page goes through `esc`.
 import type { Evidence } from "../coingecko/client.js";
+import { TEST_TOKEN_DISCLOSURE } from "../demo.js";
 import type { RuleResult } from "../policy/check.js";
 import type { ValuedHolding } from "../valuation/treasury.js";
 import type { Report } from "./report-service.js";
@@ -89,6 +90,12 @@ ol.sources b{color:var(--ink)}
 .legend{display:flex;gap:16px;color:var(--muted);font-size:13px;margin:0 0 10px}
 .legend i{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle}
 .small{color:var(--muted);font-size:14px}
+.attribution{margin:10px 0 0}
+.notice{background:var(--accent-soft);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 14px;margin:0 0 16px;font-size:15px}
+form.burn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+form.burn label{color:var(--muted);font-size:14px}
+form.burn input{width:150px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:14px var(--mono)}
+form.burn button{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:600 14px system-ui,sans-serif;cursor:pointer}
 footer{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 ul.presets{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
 ul.presets a{font:14px var(--mono)}
@@ -162,6 +169,9 @@ function holdingRow(row: ValuedHolding, largestPaper: number): string {
   const exitWidth = largestPaper > 0 ? (row.exitUsd / largestPaper) * 100 : 0;
   const assessed = row.kind === "token" || row.kind === "stablecoin";
   const haircut = row.paperUsd > 0 ? 1 - row.exitUsd / row.paperUsd : 0;
+  const onchain = row.onchainExitUsd ?? row.exitUsd;
+  // True when volume on other venues, not the pools, is what makes this holding sellable.
+  const usedVenues = row.kind === "token" && row.exitUsd > onchain + 0.005;
   const note =
     row.kind === "stablecoin"
       ? "counted as cash"
@@ -171,13 +181,20 @@ function holdingRow(row: ValuedHolding, largestPaper: number): string {
           ? "under $1, not assessed"
           : row.kind === "not-assessed"
             ? "not assessed"
-            : `${row.poolsCounted} of ${row.poolsCounted + row.poolsIgnored} pools counted${row.priceSource === "pool" ? "; priced from its pool" : ""}`;
+            : [
+                `${row.poolsCounted} of ${row.poolsCounted + row.poolsIgnored} pools counted`,
+                usedVenues ? `trades ${usd(row.venueVolume24hUsd ?? 0)} a day on all venues` : "",
+                row.priceSource === "pool" ? "priced from its pool" : "",
+              ]
+                .filter(Boolean)
+                .join("; ");
   const sources = row.sources.map((id) => `<a href="#${esc(id)}">${esc(id)}</a>`).join("");
   return `<tr>
   <td class="sym">${esc(row.holding.symbol)}</td>
   <td>${usd(row.paperUsd)}</td>
   <td>${assessed ? usd(row.exitUsd) : "n/a"}</td>
   <td>${assessed && haircut > 0.0005 ? `<span class="cut">−${percent(haircut)}</span>` : assessed ? "0%" : ""}</td>
+  <td>${assessed ? usd(onchain) : ""}</td>
   <td><span class="bars" aria-hidden="true"><div class="bar" style="width:${paperWidth.toFixed(2)}%"></div><div class="bar exit" style="width:${exitWidth.toFixed(2)}%"></div></span></td>
   <td class="note">${esc(note)}</td>
   <td class="src">${sources}</td>
@@ -192,10 +209,20 @@ function sourceItem(e: Evidence): string {
   return `<li id="${esc(e.id)}"><b>${esc(e.id)}</b> GET ${esc(e.path)} <span>· ${esc(e.fetchedAt)}</span></li>`;
 }
 
-export function renderReport(report: Report, cached: boolean): string {
+export interface ReportExtras {
+  /** The report is checked against this treasury's own policy, not the example. */
+  ownPolicy?: boolean;
+  /** The address holds Bursar's disclosed test token. */
+  holdsTestToken?: boolean;
+}
+
+export function renderReport(report: Report, cached: boolean, extras: ReportExtras = {}): string {
   const { valuation, check, policy, evidence } = report;
-  const gap = valuation.paperUsd - valuation.exitUsd;
-  const gapShare = valuation.paperUsd > 0 ? gap / valuation.paperUsd : 0;
+  const onchainExit = valuation.onchainExitUsd ?? valuation.exitUsd;
+  const lost = (sellable: number) => (valuation.paperUsd > 0 ? Math.max(0, 1 - sellable / valuation.paperUsd) : 0);
+  const gapShare = lost(valuation.exitUsd);
+  const onchainGapShare = lost(onchainExit);
+  const venuesMatter = valuation.exitUsd > onchainExit + 0.005;
   const largestPaper = Math.max(0, ...valuation.holdings.map((h) => h.paperUsd));
   const shown = valuation.holdings.filter((h) => h.kind !== "dust").slice(0, 60);
   const hidden = valuation.holdings.length - shown.length;
@@ -208,16 +235,29 @@ export function renderReport(report: Report, cached: boolean): string {
 <p class="lead">${
       empty
         ? "Coingecko returned no token balances for this address on Solana."
-        : `Selling over ${valuation.options.horizonDays} days through onchain pools, an estimated ${percent(gapShare)} of the paper value could not be realised.`
+        : venuesMatter
+          ? `Selling over ${valuation.options.horizonDays} days, an estimated ${percent(gapShare)} of the paper value could not be realised. Through onchain pools alone, without an exchange account, ${percent(onchainGapShare)} could not.`
+          : `Selling over ${valuation.options.horizonDays} days, an estimated ${percent(gapShare)} of the paper value could not be realised.`
     }</p>
+${extras.holdsTestToken ? `<p class="notice">${esc(TEST_TOKEN_DISCLOSURE)}</p>` : ""}
 <div class="figures">
   <div class="figure"><div class="label">Paper value</div><div class="value">${usd(valuation.paperUsd)}</div><div class="sub">balance × price</div></div>
-  <div class="figure exit"><div class="label">Exit value (Bursar estimate)</div><div class="value">${usd(valuation.exitUsd)}</div><div class="sub">what pools could absorb</div></div>
-  <div class="figure gap"><div class="label">Gap</div><div class="value">${gap > 0 ? "−" : ""}${usd(gap)}</div><div class="sub">${percent(gapShare)} of paper value</div></div>
+  <div class="figure exit"><div class="label">Exit value (Bursar estimate)</div><div class="value">${usd(valuation.exitUsd)}</div><div class="sub">${gapShare > 0.0005 ? `−${percent(gapShare)} · ` : ""}every venue Coingecko tracks</div></div>
+  <div class="figure${onchainGapShare > 0.0005 ? " gap" : ""}"><div class="label">Onchain pools only (Bursar estimate)</div><div class="value">${usd(onchainExit)}</div><div class="sub">${onchainGapShare > 0.0005 ? `−${percent(onchainGapShare)} · ` : ""}what a multisig can sell by itself</div></div>
 </div>
+<p class="small attribution">Balances, prices, pool data and volumes: powered by <a href="https://www.coingecko.com/en/api/" rel="noopener">Coingecko API</a>. The two exit values are Bursar's estimates, not Coingecko figures.</p>
 
 <h2>Policy check</h2>
-<p class="small">Checked against <b>${esc(policy.name)}</b>, with a declared burn of ${usd(policy.monthlyBurnUsd)} a month. This is an example; a real team writes its own.</p>
+${
+      extras.ownPolicy
+        ? `<p class="small">Checked against <b>${esc(policy.name)}</b>, this treasury's own written policy, with declared spending of ${usd(policy.monthlyBurnUsd)} a month. <a href="/agent">Bursar's agent watches this treasury against it.</a></p>`
+        : `<p class="small">Checked against <b>${esc(policy.name)}</b> with spending of ${usd(policy.monthlyBurnUsd)} a month. This is an example; a real team writes its own.</p>
+<form class="burn" method="get" action="/report/${esc(valuation.address)}">
+  <label for="burn">This treasury's monthly spending, in USD</label>
+  <input id="burn" name="burn" type="number" min="1" step="any" inputmode="decimal" value="${esc(policy.monthlyBurnUsd)}" required>
+  <button type="submit">Check again</button>
+</form>`
+    }
 <span class="verdict ${check.passed ? "pass" : "fail"}">${check.passed ? "Within policy" : "Outside policy"}</span>
 <p class="small">Runway on paper: <b>${months(check.paperRunwayMonths)}</b>. Runway at exit value: <b>${months(check.exitRunwayMonths)}</b>.</p>
 <ul class="rules">${check.results.map(ruleItem).join("")}</ul>
@@ -226,13 +266,13 @@ export function renderReport(report: Report, cached: boolean): string {
 <div class="legend"><span><i style="background:var(--paper)"></i>Paper value</span><span><i style="background:var(--exit)"></i>Exit value</span></div>
 <div class="tablewrap">
 <table>
-<thead><tr><th>Asset</th><th>Paper</th><th>Exit (est.)</th><th>Haircut</th><th></th><th>Basis</th><th>Sources</th></tr></thead>
+<thead><tr><th>Asset</th><th>Paper</th><th>Exit (est.)</th><th>Haircut</th><th>Onchain only</th><th></th><th>Basis</th><th>Sources</th></tr></thead>
 <tbody>${shown.map((row) => holdingRow(row, largestPaper)).join("")}</tbody>
 </table>
 </div>
 ${hidden > 0 ? `<p class="small">${hidden} smaller holding${hidden === 1 ? "" : "s"} not shown.</p>` : ""}
 ${valuation.notAssessedUsd > 0 ? `<p class="small">${usd(valuation.notAssessedUsd)} of holdings were over the lookup limit and are counted as zero at exit.</p>` : ""}
-<p class="small">Exit value counts onchain pool liquidity only. Tokens that also trade on centralised exchanges may be easier to sell than shown.</p>
+<p class="small"><b>Exit value</b> is the larger of two estimates: what the token's onchain pools would return, and, for a coin Coingecko lists, ${percent(valuation.options.volumeShare)} of its daily traded volume on all venues for each of the ${valuation.options.horizonDays} days. <b>Onchain only</b> counts the pools alone. That is what a multisig can sell without opening an exchange account, and it is the figure Bursar's agent sizes its proposals with.</p>
 <p class="small">Powered by <a href="https://www.coingecko.com/en/api/" rel="noopener">Coingecko API</a>. Valued at ${esc(valuation.valuedAt)}${cached ? " (served from a 5-minute cache)" : ""}.</p>
 
 <h2>Sources</h2>

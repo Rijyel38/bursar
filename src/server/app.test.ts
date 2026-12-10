@@ -36,6 +36,7 @@ function report(address: string, holdings: ValuedHolding[]): Report {
     holdings,
     paperUsd: holdings.reduce((t, h) => t + h.paperUsd, 0),
     exitUsd: holdings.reduce((t, h) => t + h.exitUsd, 0),
+    onchainExitUsd: holdings.reduce((t, h) => t + (h.onchainExitUsd ?? h.exitUsd), 0),
     stablecoinUsd: 0,
     notAssessedUsd: 0,
     options: DEFAULT_EXIT_OPTIONS,
@@ -93,6 +94,58 @@ test("the report shows paper value, exit value, the policy verdict and its sourc
   assert.match(html, /Outside policy/);
   assert.match(html, /id="c1"/);
   assert.match(html, /Bursar estimate/);
+});
+
+test("a treasury with its own policy is checked against it, and says so", async () => {
+  const reports = new ReportService({ apiKey: "k", policy, compute: async (address) => report(address, [row("USDC", "stablecoin", 20, 20)]) });
+  const own = parsePolicy("name: Vault policy\nmonthly_burn_usd: 1\nrules:\n  min_runway_months: 8\n");
+  const app = createApp({ reports, ownPolicies: { [VAULT]: own } });
+
+  const mine = await (await app.request(`/report/${VAULT}`)).text();
+  assert.match(mine, /Within policy/);
+  assert.match(mine, /Vault policy<\/b>, this treasury's own written policy/);
+  assert.ok(!mine.includes('name="burn"'), "the spending figure of a treasury with its own policy cannot be overridden");
+  assert.match(await (await app.request(`/report/${VAULT}?burn=999999`)).text(), /Within policy/);
+
+  // Any other address gets the example policy: $20 against $10 a month is 2 months, short of 12.
+  assert.match(await (await app.request(`/report/${OTHER}`)).text(), /Outside policy/);
+});
+
+test("a visitor can check an address against their own monthly spending", async () => {
+  const { app } = appWith([row("USDC", "stablecoin", 20, 20)]);
+  assert.match(await (await app.request(`/report/${VAULT}`)).text(), /Outside policy/);
+  const cheaper = await (await app.request(`/report/${VAULT}?burn=1`)).text();
+  assert.match(cheaper, /Within policy/);
+  assert.match(cheaper, /name="burn"[^>]*value="1"/);
+  // Nonsense is ignored and the example figure is used.
+  for (const bad of ["abc", "-5", "0", "1e99"]) {
+    assert.match(await (await app.request(`/report/${VAULT}?burn=${bad}`)).text(), /Outside policy/, bad);
+  }
+  const body = (await (await app.request(`/api/report/${VAULT}?burn=1`)).json()) as { check: { passed: boolean } };
+  assert.equal(body.check.passed, true);
+});
+
+test("a report that includes the test token carries its disclosure", async () => {
+  const withToken = row("DONOTBUY", "token", 183, 6);
+  withToken.holding.mint = "JDjEMAZy2c7UfaBqjfwAE9Lm1MSzNZpU96jvKqPVuMdb";
+  const { app } = appWith([withToken]);
+  assert.match(await (await app.request(`/report/${VAULT}`)).text(), /a test token created for Bursar&#39;s demo/);
+  const body = (await (await app.request(`/api/report/${VAULT}`)).json()) as { disclosure?: string };
+  assert.match(body.disclosure ?? "", /no value and is not for sale/);
+
+  const { app: plain } = appWith([row("USDC", "stablecoin", 20, 20)]);
+  assert.ok(!(await (await plain.request(`/report/${VAULT}`)).text()).includes("test token created"));
+});
+
+test("onchain-only value is shown beside the all-venues exit value", async () => {
+  const listed = row("JTO", "token", 400_000, 400_000);
+  listed.onchainExitUsd = 91_000;
+  listed.venueVolume24hUsd = 12_200_000;
+  const { app } = appWith([listed]);
+  const html = await (await app.request(`/report/${VAULT}`)).text();
+  assert.match(html, /On paper \$400,000\. Sellable \$400,000\./);
+  assert.match(html, /Through onchain pools alone, without an exchange account, 77\.3% could not/);
+  assert.match(html, /trades \$12\.20M a day on all venues/);
 });
 
 test("token names from onchain metadata are escaped", async () => {
