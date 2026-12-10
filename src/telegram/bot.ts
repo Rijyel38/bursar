@@ -83,6 +83,28 @@ export class Bot {
     return reply;
   }
 
+  private async tellSigners(text: string): Promise<void> {
+    for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
+      await this.options.telegram.sendMessage(chatId, text).catch((error) => {
+        this.options.log?.({ kind: "error", message: `Could not deliver a message: ${String(error)}` });
+      });
+    }
+  }
+
+  /** Checks an open proposal: when the signers have approved it, the agent executes it and says so. */
+  async followOnce(): Promise<string | null> {
+    const news = (await this.options.agent?.followProposal()) ?? null;
+    if (news) await this.tellSigners(news);
+    return news;
+  }
+
+  followProposals(intervalMs: number): void {
+    const timer = setInterval(() => {
+      this.followOnce().catch((error) => console.warn(`follow: ${String(error)}`));
+    }, intervalMs);
+    timer.unref?.();
+  }
+
   /** Listens until stopped. Errors are retried after a pause; the loop never throws. */
   async listen(): Promise<void> {
     while (!this.stopped) {

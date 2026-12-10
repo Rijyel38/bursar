@@ -6,6 +6,9 @@ import { createApp } from "./app.js";
 import { Monitor } from "../monitor/monitor.js";
 import { Store } from "../monitor/store.js";
 import Anthropic from "@anthropic-ai/sdk";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { loadAgentKeypair } from "../solana/keys.js";
+import { SquadsActions } from "../solana/squads-actions.js";
 import { DryRunActions } from "../agent/actions.js";
 import { Agent } from "../agent/agent.js";
 import { Bot } from "../telegram/bot.js";
@@ -54,19 +57,28 @@ if (monitorAddress) {
     onEvent: (event) => bot?.announce(event),
   });
   if (botToken && signers.length) {
-    // With an Anthropic key the agent works breaches with the signers. Its onchain
-    // actions are dry runs until AGENT_ACTIONS=live is supported.
+    // With an Anthropic key the agent works breaches with the signers. Its onchain actions
+    // are dry runs unless AGENT_ACTIONS=live, which needs the multisig address and the agent's key.
+    const live = process.env.AGENT_ACTIONS === "live";
+    const actions = live
+      ? new SquadsActions({
+          connection: new Connection(config.solanaRpcUrl, "confirmed"),
+          agent: loadAgentKeypair(config.agentKeypairPath),
+          multisig: new PublicKey(process.env.MULTISIG_ADDRESS ?? ""),
+          jupiterApiKey: config.jupiterApiKey,
+        })
+      : new DryRunActions();
     const agent = process.env.ANTHROPIC_API_KEY
       ? new Agent({
           client: new Anthropic(),
           store,
           address: monitorAddress,
           getReport: () => computeReport({ apiKey, policy: monitorPolicy, address: monitorAddress }),
-          actions: new DryRunActions(),
+          actions,
           model: process.env.AGENT_MODEL || undefined,
         })
       : undefined;
-    console.log(agent ? "The agent is on (onchain actions: dry run)." : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
+    console.log(agent ? `The agent is on (onchain actions: ${live ? "LIVE" : "dry run"}).` : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
     bot = new Bot({
       agent,
       telegram: new TelegramClient(botToken),
@@ -76,6 +88,7 @@ if (monitorAddress) {
       log: (entry) => store.addLog({ at: new Date().toISOString(), address: monitorAddress, ...entry }),
     });
     void bot.listen();
+    bot.followProposals(30_000);
     console.log(`Telegram bot is listening for ${signers.length} signer entr${signers.length === 1 ? "y" : "ies"}.`);
   } else {
     console.log("Telegram is off: set TELEGRAM_BOT_TOKEN and TELEGRAM_SIGNERS to turn it on.");

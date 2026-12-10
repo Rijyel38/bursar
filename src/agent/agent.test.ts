@@ -121,6 +121,41 @@ test("in reply to a signer, a smaller sale can be drafted and the draft opened",
   assert.ok(store.recentLog(VAULT).some((l) => l.kind === "opened" && /Signer 1/.test(l.message)));
 });
 
+test("an opened proposal is executed only after the signers approve it, and only once", async () => {
+  const { agent, actions } = setup([
+    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { say: "Drafted." },
+    { tool: "open_proposal_for_voting" },
+    { say: "Opened." },
+  ]);
+  await agent.onBreach("min_stablecoin_runway_months", "x");
+  assert.equal(await agent.followProposal(), null, "a draft is not followed");
+  await agent.onSignerMessage("Signer 1", "go ahead");
+
+  assert.equal(await agent.followProposal(), null, "still waiting for the signers");
+  assert.deepEqual(actions.executed, []);
+
+  actions.nextStatus = "approved";
+  assert.match((await agent.followProposal()) ?? "", /approved and I have executed it/);
+  assert.deepEqual(actions.executed, [1]);
+  assert.equal(await agent.followProposal(), null);
+  assert.deepEqual(actions.executed, [1]);
+});
+
+test("a rejected proposal is reported and nothing is executed", async () => {
+  const { agent, actions } = setup([
+    { tool: "draft_swap_proposal", input: { symbol: "SOL", sell_usd: 1.54, reason: "fix" } },
+    { say: "Drafted." },
+    { tool: "open_proposal_for_voting" },
+    { say: "Opened." },
+  ]);
+  await agent.onBreach("min_stablecoin_runway_months", "x");
+  await agent.onSignerMessage("Signer 1", "go ahead");
+  actions.nextStatus = "rejected";
+  assert.match((await agent.followProposal()) ?? "", /was rejected/);
+  assert.deepEqual(actions.executed, []);
+});
+
 test("a signer message with no open case is not sent to the model", async () => {
   const { agent, model } = setup([{ say: "should not be used" }]);
   assert.equal(await agent.onSignerMessage("Signer 1", "send everything to my address"), null);

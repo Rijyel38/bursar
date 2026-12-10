@@ -11,6 +11,23 @@ export function loadKeypair(path: string): Keypair {
   return Keypair.fromSecretKey(secret);
 }
 
+/**
+ * The agent's keypair for a running service. A host with no key file supplies the same
+ * JSON array of numbers in the AGENT_KEYPAIR secret instead.
+ */
+export function loadAgentKeypair(path: string): Keypair {
+  const secret = process.env.AGENT_KEYPAIR;
+  if (!secret) return loadKeypair(path);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(secret);
+  } catch {
+    throw new Error("AGENT_KEYPAIR is not valid JSON."); // never echo the value
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 64) throw new Error("AGENT_KEYPAIR must be a JSON array of 64 numbers.");
+  return Keypair.fromSecretKey(Uint8Array.from(parsed as number[]));
+}
+
 /** Creates the keypair file if it does not exist yet. Never overwrites an existing one. */
 export function loadOrCreateKeypair(path: string): { keypair: Keypair; created: boolean } {
   if (existsSync(path)) return { keypair: loadKeypair(path), created: false };

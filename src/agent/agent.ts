@@ -89,7 +89,10 @@ interface Proposal {
   sellPaperUsd: number;
   sellAmount: number;
   expectedProceedsUsd: number;
-  status: "draft" | "open";
+  quotedProceedsUsd: number;
+  memo: string;
+  draftedAt: string;
+  status: "draft" | "open" | "executed" | "ended";
   url: string | null;
   dryRun: boolean;
 }
@@ -175,6 +178,50 @@ export class Agent {
   closeCase(): void {
     const active = this.options.store.openCase(this.options.address);
     if (active) this.options.store.saveCase({ ...active, status: "closed" }, this.now().toISOString());
+  }
+
+  /**
+   * Follows an open proposal: executes it once the signers have approved, and reports
+   * the outcome. Returns a message for the signers when something happened, else null.
+   */
+  followProposal(): Promise<string | null> {
+    return this.serial(async () => {
+      const { store, actions } = this.options;
+      const active = store.openCase(this.options.address);
+      const proposal = active?.proposal as Proposal | null | undefined;
+      if (!active || !proposal || proposal.status !== "open") return null;
+      const finish = (status: Proposal["status"], url: string | null = proposal.url) =>
+        store.saveCase({ ...active, proposal: { ...proposal, status, url } }, this.now().toISOString());
+
+      const status = await actions.status(proposal.index);
+      if (status === "approved") {
+        try {
+          const done = await actions.execute(proposal.index);
+          finish("executed", done.url);
+          this.log("executed", `Executed proposal ${proposal.index} after the signers approved it.`, { dryRun: done.dryRun });
+          return [
+            `Proposal ${proposal.index} was approved and I have executed it: sold ${proposal.sellAmount.toFixed(6)} ${proposal.symbol} for about $${proposal.quotedProceedsUsd.toFixed(2)} of USDC.`,
+            ...(done.url ? [done.url] : []),
+            ...(done.dryRun ? ["(Dry run: nothing was sent onchain.)"] : []),
+            "I will confirm once two checks in a row show the treasury back within policy.",
+          ].join("\n");
+        } catch (error) {
+          finish("ended");
+          this.log("error", `Executing proposal ${proposal.index} failed: ${String(error)}`);
+          return `Proposal ${proposal.index} was approved, but executing it failed, most likely because the price moved past the swap's limit. Nothing was sold. Tell me if you want a fresh draft.`;
+        }
+      }
+      if (status === "executed") {
+        finish("executed");
+        return `Proposal ${proposal.index} has been executed.`;
+      }
+      if (status === "rejected" || status === "cancelled") {
+        finish("ended");
+        this.log("ended", `Proposal ${proposal.index} was ${status} by the signers.`);
+        return `Proposal ${proposal.index} was ${status}. Nothing was sold, and the breach is still open. Tell me how you want to proceed.`;
+      }
+      return null;
+    });
   }
 
   /** One turn at a time: two messages arriving together must not interleave. */
@@ -320,12 +367,13 @@ export class Agent {
       if (!sale.after.policyPassed && trigger.kind !== "signer") {
         throw new Error("Not drafted. This sale would leave the policy broken, and only a signer can ask for that.");
       }
+      const memo = `Bursar: ${String(input.reason ?? "").slice(0, 120)}`;
       const drafted = await this.options.actions.draftSwap({
         inputMint: sale.mint,
         symbol: sale.symbol,
         sellAmount: sale.sellAmount,
         expectedProceedsUsd: sale.proceedsUsd,
-        memo: `Bursar: ${String(input.reason ?? "").slice(0, 120)}`,
+        memo,
       });
       state.proposal = {
         index: drafted.proposalIndex,
@@ -334,6 +382,9 @@ export class Agent {
         sellPaperUsd: sale.sellPaperUsd,
         sellAmount: sale.sellAmount,
         expectedProceedsUsd: sale.proceedsUsd,
+        quotedProceedsUsd: drafted.quotedProceedsUsd,
+        memo,
+        draftedAt: this.now().toISOString(),
         status: "draft",
         url: drafted.url,
         dryRun: drafted.dryRun,
@@ -357,11 +408,32 @@ export class Agent {
     if (name === "open_proposal_for_voting") {
       if (trigger.kind !== "signer") throw new Error("Not opened. A draft is only opened in reply to a signer who said to go ahead.");
       if (!state.proposal) throw new Error("Not opened. There is no draft in this case.");
-      if (state.proposal.status === "open") throw new Error("That proposal is already open for voting.");
-      const opened = await this.options.actions.activate(state.proposal.index);
-      state.proposal = { ...state.proposal, index: opened.proposalIndex, status: "open", url: opened.url };
-      this.log("opened", `Opened proposal ${opened.proposalIndex} for voting, on ${trigger.label}'s go-ahead.`, { dryRun: opened.dryRun });
-      return { opened: true, proposal_index: opened.proposalIndex, link: opened.url, dry_run: opened.dryRun, next: "The signers approve in Squads. Bursar cannot vote." };
+      if (state.proposal.status !== "draft") throw new Error(`That proposal is not a draft (it is ${state.proposal.status}).`);
+      const p = state.proposal;
+      const opened = await this.options.actions.activate({
+        proposalIndex: p.index,
+        inputMint: p.mint,
+        symbol: p.symbol,
+        sellAmount: p.sellAmount,
+        expectedProceedsUsd: p.expectedProceedsUsd,
+        quotedProceedsUsd: p.quotedProceedsUsd,
+        memo: p.memo,
+        draftedAt: p.draftedAt,
+      });
+      state.proposal = { ...p, index: opened.proposalIndex, quotedProceedsUsd: opened.quotedProceedsUsd, status: "open", url: opened.url };
+      this.log("opened", `Opened proposal ${opened.proposalIndex} for voting, on ${trigger.label}'s go-ahead.`, {
+        dryRun: opened.dryRun,
+        redrafted: opened.redrafted,
+      });
+      return {
+        opened: true,
+        proposal_index: opened.proposalIndex,
+        replaced_stale_draft: opened.redrafted,
+        quoted_proceeds_usd: round(opened.quotedProceedsUsd, 4),
+        link: opened.url,
+        dry_run: opened.dryRun,
+        next: "The signers approve in Squads. Bursar cannot vote. Once they have approved, Bursar executes it.",
+      };
     }
 
     throw new Error(`Unknown tool: ${name}`);
