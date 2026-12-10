@@ -11,7 +11,7 @@ horizon_days: 30
 
 rules:
   # At least this many months of runway, counted at exit value.
-  min_runway_months: 12
+  min_runway_months: 8
 
   # At least this many months of spending held in stablecoins.
   min_stablecoin_runway_months: 2
