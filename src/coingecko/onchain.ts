@@ -13,6 +13,23 @@ const toNumber = (value: string | number | null | undefined): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/**
+ * Token names and symbols are free text that anyone can set, and they end up in front of
+ * people and of the language model. Keep them on one line and short before they go anywhere.
+ */
+export function cleanLabel(value: string | null | undefined, maxLength: number): string {
+  // Control characters, invisible format characters (zero-width, direction overrides),
+  // and line or paragraph separators all become a plain space.
+  return (value ?? "")
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLength);
+}
+
+export const MAX_SYMBOL_LENGTH = 16;
+export const MAX_NAME_LENGTH = 48;
+
 // ---------- wallet balances ----------
 
 export interface Holding {
@@ -65,8 +82,8 @@ export async function getWalletHoldings(client: CoingeckoClient, address: string
     return {
       mint: isNative ? WRAPPED_SOL_MINT : row.address,
       // Some tokens have no metadata; fall back to a shortened mint so every row is printable.
-      symbol: row.symbol || `${row.address.slice(0, 4)}…`,
-      name: row.name || "(unnamed token)",
+      symbol: cleanLabel(row.symbol, MAX_SYMBOL_LENGTH) || `${row.address.slice(0, 4)}…`,
+      name: cleanLabel(row.name, MAX_NAME_LENGTH) || "(unnamed token)",
       isNative,
       coingeckoCoinId: row.coingecko_coin_id,
       balance,
