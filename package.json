@@ -19,9 +19,11 @@
     "serve": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
     "start": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
     "test-token": "node --env-file-if-exists=.env --import tsx src/spike/test-token.ts",
-    "telegram-test": "node --env-file-if-exists=.env --import tsx src/spike/telegram-test.ts"
+    "telegram-test": "node --env-file-if-exists=.env --import tsx src/spike/telegram-test.ts",
+    "agent-dryrun": "node --env-file-if-exists=.env --import tsx src/spike/agent-dryrun.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@hono/node-server": "^2.1.11",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",

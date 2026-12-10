@@ -5,6 +5,9 @@ import { loadPolicy } from "../policy/policy.js";
 import { createApp } from "./app.js";
 import { Monitor } from "../monitor/monitor.js";
 import { Store } from "../monitor/store.js";
+import Anthropic from "@anthropic-ai/sdk";
+import { DryRunActions } from "../agent/actions.js";
+import { Agent } from "../agent/agent.js";
 import { Bot } from "../telegram/bot.js";
 import { TelegramClient } from "../telegram/client.js";
 import { parseSigners } from "../telegram/signers.js";
@@ -51,7 +54,21 @@ if (monitorAddress) {
     onEvent: (event) => bot?.announce(event),
   });
   if (botToken && signers.length) {
+    // With an Anthropic key the agent works breaches with the signers. Its onchain
+    // actions are dry runs until AGENT_ACTIONS=live is supported.
+    const agent = process.env.ANTHROPIC_API_KEY
+      ? new Agent({
+          client: new Anthropic(),
+          store,
+          address: monitorAddress,
+          getReport: () => computeReport({ apiKey, policy: monitorPolicy, address: monitorAddress }),
+          actions: new DryRunActions(),
+          model: process.env.AGENT_MODEL || undefined,
+        })
+      : undefined;
+    console.log(agent ? "The agent is on (onchain actions: dry run)." : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
     bot = new Bot({
+      agent,
       telegram: new TelegramClient(botToken),
       signers,
       latestReport: () => monitor.lastReport,
