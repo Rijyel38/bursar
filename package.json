@@ -20,7 +20,8 @@
     "start": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
     "test-token": "node --env-file-if-exists=.env --import tsx src/spike/test-token.ts",
     "telegram-test": "node --env-file-if-exists=.env --import tsx src/spike/telegram-test.ts",
-    "agent-dryrun": "node --env-file-if-exists=.env --import tsx src/spike/agent-dryrun.ts"
+    "agent-dryrun": "node --env-file-if-exists=.env --import tsx src/spike/agent-dryrun.ts",
+    "eval": "node --env-file-if-exists=.env --import tsx src/eval/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
