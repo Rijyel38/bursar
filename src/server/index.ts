@@ -1,6 +1,7 @@
 // Starts the web server:  npm run serve
 import { serve } from "@hono/node-server";
 import { loadConfig } from "../config.js";
+import { getAggregatedPriceUsd } from "../coingecko/price.js";
 import { loadPolicy } from "../policy/policy.js";
 import { createApp } from "./app.js";
 import { Monitor } from "../monitor/monitor.js";
@@ -87,6 +88,8 @@ if (monitorAddress) {
           store,
           address: monitorAddress,
           getReport: () => computeReport({ apiKey, policy: monitorPolicy, address: monitorAddress }),
+          // The peg check for a treasury that holds no USDC yet: Coingecko's aggregated price.
+          getUsdcPriceUsd: async () => (await getAggregatedPriceUsd(apiKey, "usd-coin")).usd,
           actions,
           model: process.env.AGENT_MODEL || undefined,
         })

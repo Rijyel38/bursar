@@ -6,11 +6,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Store, CaseRow } from "../monitor/store.js";
 import type { Report } from "../server/report-service.js";
+import { USDC_MINT } from "../valuation/exit.js";
+import type { ValuedHolding } from "../valuation/treasury.js";
 import type { TreasuryActions } from "./actions.js";
 import { DEFAULT_LIMITS, remedyOptions, simulateSale, type RemedyLimits, type SaleOutcome } from "./remedy.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 const MAX_STEPS = 8;
+/** How far USDC may be from $1 before the agent stops swapping into it, when the policy sets no band. */
+const DEFAULT_PEG_BAND = 0.01;
 
 const SYSTEM = `You are Bursar, a treasury agent for a team's Squads multisig on Solana. You watch the treasury against the team's written policy. When the policy breaks, you work out a remedy with the signers and prepare it as a draft proposal for them to approve.
 
@@ -22,6 +26,7 @@ When a breach is reported to you:
 1. Look at the treasury and at the sale options. Choose the option that fixes the breach at the lowest cost, and prepare it as a draft. A draft commits nothing.
 2. Tell the signers what broke, what you drafted and why, and why you rejected the alternatives, with the numbers that decided it. The gap between what a holding is worth on paper and what it could be sold for is often the whole story, so show it when it matters.
 3. If no option is allowed, do not draft anything. Say what you found and ask the signers how they want to proceed.
+4. Your only remedy is a swap into USDC. If USDC itself is off its peg, a swap into it does not restore real cover: do not draft, say what you see, and ask the signers.
 
 When a signer replies:
 - If they ask for a different size or asset, price exactly what they asked for before you answer. If it would leave the policy broken, say so with the numbers and offer the smallest sale that would fix it, then let them choose. If they still want their version after seeing the consequence, it is their treasury: draft it.
@@ -48,29 +53,29 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "price_sale",
     description:
-      "Prices one specific sale without preparing it: selling `sell_usd` of market value of the asset `symbol`. Use it when a signer asks for a different size or asset, to see what it would return and whether the policy would hold afterwards.",
+      "Prices one specific sale without preparing it: selling `sell_usd` of market value of one holding. Use it when a signer asks for a different size or asset, to see what it would return and whether the policy would hold afterwards.",
     input_schema: {
       type: "object",
       properties: {
-        symbol: { type: "string", description: "Symbol of the holding to sell, as shown by get_treasury." },
+        asset: { type: "string", description: "The holding to sell: its symbol as shown by get_treasury, or its mint address when two holdings share a symbol." },
         sell_usd: { type: "number", description: "Market value to sell, in USD." },
       },
-      required: ["symbol", "sell_usd"],
+      required: ["asset", "sell_usd"],
       additionalProperties: false,
     },
   },
   {
     name: "draft_swap_proposal",
     description:
-      "Prepares a swap of the asset into USDC as a draft proposal in the multisig. A draft cannot be voted on until it is opened. Replaces any earlier draft in this case. The sale must be within the limits. A sale that leaves the policy broken is only accepted when a signer has asked for it.",
+      "Prepares a swap of one holding into USDC as a draft proposal in the multisig. A draft cannot be voted on until it is opened. Replaces any earlier draft in this case. The sale must be within the limits, and USDC must be on its peg. A sale that leaves the policy broken is only accepted when a signer has asked for it.",
     input_schema: {
       type: "object",
       properties: {
-        symbol: { type: "string", description: "Symbol of the holding to sell." },
+        asset: { type: "string", description: "The holding to sell: its symbol, or its mint address when two holdings share a symbol." },
         sell_usd: { type: "number", description: "Market value to sell, in USD. Use the figure from list_sale_options or price_sale." },
         reason: { type: "string", description: "One sentence for the decision log: why this sale." },
       },
-      required: ["symbol", "sell_usd", "reason"],
+      required: ["asset", "sell_usd", "reason"],
       additionalProperties: false,
     },
   },
@@ -106,6 +111,10 @@ export interface AgentOptions {
   actions: TreasuryActions;
   limits?: RemedyLimits;
   model?: string;
+  /** USDC's aggregated price, used for the peg check when the treasury holds no USDC to read it from. */
+  getUsdcPriceUsd?: () => Promise<number>;
+  /** Called with each model response. Used to measure runs; it cannot change them. */
+  onResponse?: (response: { model: string; stopReason: string | null; usage: { input_tokens: number; output_tokens: number } }) => void;
   now?: () => Date;
 }
 
@@ -118,6 +127,7 @@ const floor2 = (n: number) => (Number.isFinite(n) ? Math.floor(n * 100 + 1e-9) /
 function describeSale(sale: SaleOutcome) {
   return {
     symbol: sale.symbol,
+    mint: sale.mint,
     sell_usd: round(sale.sellPaperUsd, 4),
     sell_tokens: round(sale.sellAmount, 6),
     estimated_proceeds_usd: round(sale.proceedsUsd, 4),
@@ -135,6 +145,23 @@ function describeSale(sale: SaleOutcome) {
     },
     sources: sale.sources,
   };
+}
+
+/**
+ * Finds the holding a tool call means. Anyone can create a token with any symbol, so a
+ * symbol is only accepted when exactly one sellable holding carries it; otherwise the
+ * mint address is required.
+ */
+function resolveHolding(report: Report, asset: string): ValuedHolding {
+  const sellable = report.valuation.holdings.filter((h) => h.kind === "token");
+  const byMint = sellable.find((h) => h.holding.mint === asset);
+  if (byMint) return byMint;
+  const bySymbol = sellable.filter((h) => h.holding.symbol === asset);
+  if (bySymbol.length === 1) return bySymbol[0] as ValuedHolding;
+  if (bySymbol.length > 1) {
+    throw new Error(`More than one holding has the symbol "${asset.slice(0, 40)}". Give the mint address from get_treasury instead.`);
+  }
+  throw new Error(`"${asset.slice(0, 60)}" is not a sellable holding. Use a symbol or mint from get_treasury.`);
 }
 
 export class Agent {
@@ -266,6 +293,7 @@ export class Agent {
           tools: TOOLS,
           messages,
         });
+        this.options.onResponse?.({ model: response.model, stopReason: response.stop_reason, usage: response.usage });
         // The whole response goes back unchanged, thinking blocks included.
         messages.push({ role: "assistant", content: response.content as Anthropic.Beta.BetaContentBlockParam[] });
 
@@ -314,6 +342,18 @@ export class Agent {
     return reply;
   }
 
+  /**
+   * Whether USDC is close enough to $1 to swap into. The price comes from the treasury's
+   * own USDC holding when it has one, otherwise from Coingecko's aggregated price. If no
+   * price can be had, the check passes: the live quote check still applies.
+   */
+  private async usdcPeg(report: Report): Promise<{ priceUsd: number | null; band: number; onPeg: boolean }> {
+    const held = report.valuation.holdings.find((h) => h.holding.mint === USDC_MINT)?.holding.priceUsd ?? null;
+    const priceUsd = held ?? (await this.options.getUsdcPriceUsd?.().catch(() => null)) ?? null;
+    const band = report.policy.rules.stablecoinPegBand ?? DEFAULT_PEG_BAND;
+    return { priceUsd, band, onPeg: priceUsd === null || Math.abs(priceUsd - 1) <= band };
+  }
+
   private async report(state: { report: Report | null }): Promise<Report> {
     // One valuation per turn, so every figure in a reply describes the same moment.
     state.report ??= await this.options.getReport();
@@ -341,6 +381,7 @@ export class Agent {
           .filter((h) => h.kind !== "dust")
           .map((h) => ({
             symbol: h.holding.symbol,
+            mint: h.holding.mint,
             kind: h.kind,
             paper_usd: round(h.paperUsd),
             exit_usd: round(h.exitUsd),
@@ -354,25 +395,36 @@ export class Agent {
     }
 
     if (name === "list_sale_options") {
-      const options = remedyOptions(await this.report(state), this.limits);
+      const report = await this.report(state);
+      const options = remedyOptions(report, this.limits);
+      const peg = await this.usdcPeg(report);
       return {
         stablecoin_shortfall_usd: round(options.shortfallUsd, 4),
         target_to_raise_usd: round(options.targetUsd, 4),
         limits: { max_price_impact_percent: this.limits.maxPriceImpact * 100, sol_kept_for_fees: this.limits.solReserve },
+        usdc: {
+          price_usd: peg.priceUsd,
+          on_peg: peg.onPeg,
+          ...(peg.onPeg ? {} : { note: `USDC is more than ${peg.band * 100}% from $1. Swaps into USDC are blocked until it is back on its peg.` }),
+        },
         options: options.options.map(describeSale),
       };
     }
 
     if (name === "price_sale" || name === "draft_swap_proposal") {
       const report = await this.report(state);
-      const symbol = String(input.symbol ?? "");
       const sellUsd = Number(input.sell_usd);
       if (!Number.isFinite(sellUsd) || sellUsd <= 0) throw new Error("sell_usd must be a number above zero.");
-      const holding = report.valuation.holdings.find((h) => h.kind === "token" && h.holding.symbol === symbol);
-      if (!holding) throw new Error(`"${symbol}" is not a sellable holding. Use a symbol from get_treasury.`);
+      const holding = resolveHolding(report, String(input.asset ?? input.symbol ?? ""));
       const sale = simulateSale(report, holding.holding.mint, sellUsd, this.limits);
       if (name === "price_sale") return describeSale(sale);
 
+      const peg = await this.usdcPeg(report);
+      if (!peg.onPeg) {
+        throw new Error(
+          `Not drafted. USDC is priced at $${peg.priceUsd?.toFixed(4)}, more than ${peg.band * 100}% from $1, so a swap into it would not restore real stablecoin cover.`,
+        );
+      }
       if (!sale.allowed) throw new Error(`Not drafted. This sale is outside the limits: ${sale.problems.join(" ")}`);
       if (!sale.after.policyPassed && trigger.kind !== "signer") {
         throw new Error("Not drafted. This sale would leave the policy broken, and only a signer can ask for that.");
