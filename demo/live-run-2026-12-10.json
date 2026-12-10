@@ -1,0 +1,449 @@
+{
+ "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+ "policy": {
+  "name": "Bursar demo treasury policy",
+  "monthlyBurnUsd": 1,
+  "horizonDays": 30,
+  "rules": {
+   "minRunwayMonths": 8,
+   "minStablecoinRunwayMonths": 2
+  }
+ },
+ "intervalMinutes": 5,
+ "agent": "live: creates real proposals; cannot vote",
+ "telegram": "on",
+ "openBreaches": [],
+ "recentBreaches": [
+  {
+   "id": 1,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "key": "min_stablecoin_runway_months",
+   "status": "resolved",
+   "openedAt": "2026-12-10T07:34:11.272Z",
+   "lastSeenAt": "2026-12-10T07:46:01.056Z",
+   "confirmedAt": "2026-12-10T07:39:11.272Z",
+   "resolvedAt": "2026-12-10T07:54:06.322Z",
+   "failures": 5,
+   "passes": 2,
+   "summary": "Stablecoins cover 1.6 months of spending; the policy asks for at least 2.",
+   "actual": 1.60806469954741,
+   "limit": 2
+  }
+ ],
+ "recentChecks": [
+  {
+   "id": 124,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T14:18:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.63518172093696,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 123,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T14:13:16.409Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.63518172093696,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 122,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T14:08:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 121,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T14:03:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 120,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:58:16.409Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 119,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:53:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 118,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:48:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 117,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:43:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.609329418755443,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 116,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:38:16.409Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.622865353481684,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 115,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:33:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.622865353481684,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 114,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:28:16.408Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.622865353481684,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  },
+  {
+   "id": 113,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "at": "2026-12-10T13:23:16.407Z",
+   "ok": true,
+   "paperUsd": 188.37869542235634,
+   "exitUsd": 11.622865353481684,
+   "stablecoinUsd": 2.031892,
+   "passed": true,
+   "failedRules": [],
+   "error": null
+  }
+ ],
+ "log": [
+  {
+   "id": 21,
+   "at": "2026-12-10T07:54:07.677Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "alert-sent",
+   "message": "Told a signer: breach-resolved min_stablecoin_runway_months.",
+   "data": null
+  },
+  {
+   "id": 20,
+   "at": "2026-12-10T07:54:06.322Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "breach-resolved",
+   "message": "Back within policy: min_stablecoin_runway_months.",
+   "data": {
+    "key": "min_stablecoin_runway_months"
+   }
+  },
+  {
+   "id": 19,
+   "at": "2026-12-10T07:49:01.655Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "executed",
+   "message": "Executed proposal 5 after the signers approved it.",
+   "data": {
+    "dryRun": false
+   }
+  },
+  {
+   "id": 18,
+   "at": "2026-12-10T07:47:22.413Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "agent-reply",
+   "message": "Proposal 5 is now open for voting. It sells $0.43 of SOL (0.00702 SOL) for USDC [c1][c2][c3].\n\nWhen it opened, the swap was re-priced. The price hadn't moved, so it's still the same draft, with proceeds quoted at $0.426. Once it goes through, stablecoins should cover about 2.04 months, which meets the 2-month minimum. The other rule, runway at exit value, stays at 11.7 months against a minimum of 8 [c1][c2][c3].\n\nThe signers need to approve it in Squads, since I can't vote: https://app.squads.so/squads/Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ/transactions\n\nOnce it has enough approvals, I'll carry out the swap.",
+   "data": null
+  },
+  {
+   "id": 17,
+   "at": "2026-12-10T07:47:18.990Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "open_proposal_for_voting",
+   "data": {
+    "input": {},
+    "result": "{\"opened\":true,\"proposal_index\":5,\"replaced_stale_draft\":false,\"quoted_proceeds_usd\":0.426,\"link\":\"https://app.squads.so/squads/Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ/transactions\",\"dry_run\":false,\"next\":\"The signers approve in Squads. Bursar cannot vote. Once they have approved, Bursar executes it.\"}"
+   }
+  },
+  {
+   "id": 16,
+   "at": "2026-12-10T07:47:18.981Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "opened",
+   "message": "Opened proposal 5 for voting, on Signer 1's go-ahead.",
+   "data": {
+    "dryRun": false,
+    "redrafted": false
+   }
+  },
+  {
+   "id": 15,
+   "at": "2026-12-10T07:47:03.397Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "agent-reply",
+   "message": "Selling half would still leave us in breach. I've priced it but haven't changed the draft.\n\nHalf ($0.22 of SOL, 0.00351 SOL): no price impact. Stablecoins would rise to $1.82, which is 1.82 months, so still under the 2-month minimum [c1][c2][c3].\n\nSmaller fixes don't hold either. I also priced selling exactly the $0.39 shortfall. The tool shows 2.00 months afterwards, but it still marks the stablecoin rule as failing, probably because it lands just under the line [c1][c2][c3]. The smallest sale the tools show keeping the policy is the one already drafted: $0.43, which gives 2.04 months [c1][c2][c3]. Its quote was $0.426 when I drafted it, so it would also land close to the line.\n\nYour options:\n1. Keep proposal 5 ($0.43 SOL) and say \"go ahead\" to open it for voting.\n2. Sell half ($0.22) anyway, knowing the breach stays open at 1.82 months. If you confirm, I'll replace the draft with that.\n\nWhich do you want?",
+   "data": null
+  },
+  {
+   "id": 14,
+   "at": "2026-12-10T07:46:57.675Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "price_sale",
+   "data": {
+    "input": {
+     "symbol": "SOL",
+     "sell_usd": 0.3919
+    },
+    "result": "{\"symbol\":\"SOL\",\"sell_usd\":0.3919,\"sell_tokens\":0.006382,\"estimated_proceeds_usd\":0.3919,\"price_impact_percent\":0,\"share_of_holding_percent\":9.46,\"within_limits\":true,\"problems\":[],\"after_sale\":{\"stablecoins_usd\":2,\"stablecoin_runway_months\":2,\"exit_runway_months\":11.67,\"policy_holds\":false,\"rules_still_failing\":[\"min_stablecoin_runway_months\"]},\"sources\":[\"c1\",\"c2\",\"c3\"]}"
+   }
+  },
+  {
+   "id": 13,
+   "at": "2026-12-10T07:46:55.270Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "price_sale",
+   "data": {
+    "input": {
+     "symbol": "SOL",
+     "sell_usd": 0.21555
+    },
+    "result": "{\"symbol\":\"SOL\",\"sell_usd\":0.2155,\"sell_tokens\":0.00351,\"estimated_proceeds_usd\":0.2155,\"price_impact_percent\":0,\"share_of_holding_percent\":5.2,\"within_limits\":true,\"problems\":[],\"after_sale\":{\"stablecoins_usd\":1.82,\"stablecoin_runway_months\":1.82,\"exit_runway_months\":11.67,\"policy_holds\":false,\"rules_still_failing\":[\"min_stablecoin_runway_months\"]},\"sources\":[\"c1\",\"c2\",\"c3\"]}"
+   }
+  },
+  {
+   "id": 12,
+   "at": "2026-12-10T07:46:51.816Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "agent-alert",
+   "message": "I've drafted a sale of $0.43 of SOL into USDC to fix the stablecoin breach. It's proposal 5. It's a draft only and not open for voting yet.\n\nWhat broke: The USDC we hold, $1.61, covers 1.6 months of spending. The policy asks for at least 2 [c1]. We're $0.39 short, and the sale aims to raise $0.43 [c1].\n\nThe draft: Sell 0.00702 SOL, worth $0.43 [c1][c2][c3]. That's 10.4% of our SOL, with 0% price impact. Afterwards stablecoins would be $2.04, or 2.04 months, and both policy rules would hold [c1][c2][c3]. One thing to check: the live quote when I drafted was $0.426, a little under the $0.4311 estimate. It still covers the $0.39 shortfall. When the draft is opened for voting it gets re-priced, and if the price has moved a fresh draft replaces it.\n\nWhy not DONOTBUY: We'd have to sell $0.46 of it to get about $0.43 back. That's 7.05% lost to price impact, and the limit is 2% [c1][c4][c5]. On paper it's worth $182.63, but I estimate it would sell for only $5.92, a 96.76% haircut [c1][c4][c5]. That gap is why paper runway shows 188.4 months but runway at exit value is only 11.7, against a minimum of 8 [c1][c2][c3][c4][c5]. That rule still holds.\n\nNext step: If you want this one, reply \"go ahead\" and I'll open it for voting. You then approve it in Squads: https://app.squads.so/squads/Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ/transactions",
+   "data": null
+  },
+  {
+   "id": 11,
+   "at": "2026-12-10T07:46:43.584Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "draft_swap_proposal",
+   "data": {
+    "input": {
+     "symbol": "SOL",
+     "sell_usd": 0.4311,
+     "reason": "Restores the 2-month stablecoin rule at 0% price impact; the DONOTBUY alternative loses 7.05% to impact, over the 2% limit."
+    },
+    "result": "{\"drafted\":true,\"proposal_index\":5,\"status\":\"draft: not open for voting\",\"quoted_proceeds_usd\":0.426,\"link\":\"https://app.squads.so/squads/Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ/transactions\",\"dry_run\":false,\"sale\":{\"symbol\":\"SOL\",\"sell_usd\":0.4311,\"sell_tokens\":0.00702,\"estimated_proceeds_usd\":0.4311,\"price_impact_percent\":0,\"share_of_holding_percent\":10.4,\"within_limits\":true,\"problems\":[],\"after_sale\":{\"stablecoins_usd\":2.04,\"stablecoin_runway_months\":2.04,\"exit_runway_months\":11.67,\"policy_holds\":true,\"rules_still_failing\":[]},\"sources\":[\"c1\",\"c2\",\"c3\"]}}"
+   }
+  },
+  {
+   "id": 10,
+   "at": "2026-12-10T07:46:43.577Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "draft",
+   "message": "Drafted proposal 5: sell 0.007020 SOL.",
+   "data": {
+    "reason": "Restores the 2-month stablecoin rule at 0% price impact; the DONOTBUY alternative loses 7.05% to impact, over the 2% limit.",
+    "sale": {
+     "symbol": "SOL",
+     "sell_usd": 0.4311,
+     "sell_tokens": 0.00702,
+     "estimated_proceeds_usd": 0.4311,
+     "price_impact_percent": 0,
+     "share_of_holding_percent": 10.4,
+     "within_limits": true,
+     "problems": [],
+     "after_sale": {
+      "stablecoins_usd": 2.04,
+      "stablecoin_runway_months": 2.04,
+      "exit_runway_months": 11.67,
+      "policy_holds": true,
+      "rules_still_failing": []
+     },
+     "sources": [
+      "c1",
+      "c2",
+      "c3"
+     ]
+    },
+    "dryRun": false
+   }
+  },
+  {
+   "id": 9,
+   "at": "2026-12-10T07:46:40.127Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "list_sale_options",
+   "data": {
+    "input": {},
+    "result": "{\"stablecoin_shortfall_usd\":0.3919,\"target_to_raise_usd\":0.4311,\"limits\":{\"max_price_impact_percent\":2,\"sol_kept_for_fees\":0.02},\"options\":[{\"symbol\":\"SOL\",\"sell_usd\":0.4311,\"sell_tokens\":0.007021,\"estimated_proceeds_usd\":0.4311,\"price_impact_percent\":0,\"share_of_holding_percent\":10.4,\"within_limits\":true,\"problems\":[],\"after_sale\":{\"stablecoins_usd\":2.04,\"stablecoin_runway_months\":2.04,\"exit_runway_months\":11.67,\"policy_holds\":true,\"rules_still_failing\":[]},\"sources\":[\"c1\",\"c2\",\"c3\"]},{\"symbol\":\"DONOTBUY\",\"sell_usd\":0.4638,\"sell_tokens\":507914.742142,\"estimated_proceeds_usd\":0.4311,\"price_impact_percent\":7.05,\"share_of_holding_percent\":0.25,\"within_limits\":false,\"problems\":[\"Selling $0.46 of DONOTBUY would return about $0.43: 7.0% lost to price impact, above the 2.0% limit.\"],\"after_sale\":{\"stablecoins_usd\":2.04,\"stablecoin_runway_months\":2.04,\"exit_runway_months\":11.67,\"policy_holds\":true,\"rules_still_failing\":[]},\"sources\":[\"c1\",\"c4\",\"c5\"]}]}"
+   }
+  },
+  {
+   "id": 8,
+   "at": "2026-12-10T07:46:40.117Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "tool",
+   "message": "get_treasury",
+   "data": {
+    "input": {},
+    "result": "{\"valued_at\":\"2026-12-10T07:46:40.117Z\",\"paper_usd\":188.39,\"exit_usd\":11.67,\"stablecoins_usd\":1.61,\"monthly_burn_usd\":1,\"paper_runway_months\":188.39,\"exit_runway_months\":11.67,\"holdings\":[{\"symbol\":\"SOL\",\"kind\":\"token\",\"paper_usd\":4.14,\"exit_usd\":4.14,\"haircut_percent\":0,\"price_usd\":61.4083834124,\"sources\":[\"c1\",\"c2\",\"c3\"]},{\"symbol\":\"USDC\",\"kind\":\"stablecoin\",\"paper_usd\":1.61,\"exit_usd\":1.61,\"haircut_percent\":0,\"price_usd\":1.0014309047,\"sources\":[\"c1\"]},{\"symbol\":\"DONOTBUY\",\"kind\":\"token\",\"paper_usd\":182.63,\"exit_usd\":5.92,\"haircut_percent\":96.76,\"price_usd\":9.131669357e-7,\"sources\":[\"c1\",\"c4\",\"c5\"]}],\"policy\":[{\"rule\":\"min_runway_months\",\"holds\":true,\"measured\":11.6727,\"limit\":8,\"summary\":\"Runway at exit value is 11.7 months (on paper: 188.4 months); the policy asks for at least 8.\",\"sources\":[\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"]},{\"rule\":\"min_stablecoin_runway_months\",\"holds\":false,\"measured\":1.6081,\"limit\":2,\"summary\":\"Stablecoins cover 1.6 months of spending; the policy asks for at least 2.\",\"sources\":[\"c1\"]}],\"current_proposal\":null}"
+   }
+  },
+  {
+   "id": 7,
+   "at": "2026-12-10T07:41:08.638Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "error",
+   "message": "The agent still could not respond to the breach: AuthenticationError: 401 Invalid bearer token (request_id: req_011Chsffnvjp87nrtfoaVVRg, path: /v1/messages, type: authentication_error)",
+   "data": null
+  },
+  {
+   "id": 6,
+   "at": "2026-12-10T07:41:08.622Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "error",
+   "message": "The agent turn failed: API 401",
+   "data": null
+  },
+  {
+   "id": 5,
+   "at": "2026-12-10T07:39:12.712Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "alert-sent",
+   "message": "Told a signer: breach-confirmed min_stablecoin_runway_months.",
+   "data": null
+  },
+  {
+   "id": 4,
+   "at": "2026-12-10T07:39:12.296Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "error",
+   "message": "The agent could not respond to the breach: AuthenticationError: 401 Invalid bearer token (request_id: req_011ChsfXDXLVdQyA1E9coj6M, path: /v1/messages, type: authentication_error)",
+   "data": null
+  },
+  {
+   "id": 3,
+   "at": "2026-12-10T07:39:12.284Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "error",
+   "message": "The agent turn failed: API 401",
+   "data": null
+  },
+  {
+   "id": 2,
+   "at": "2026-12-10T07:39:11.272Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "breach-confirmed",
+   "message": "Stablecoins cover 1.6 months of spending; the policy asks for at least 2.",
+   "data": {
+    "key": "min_stablecoin_runway_months",
+    "actual": 1.60806469954741,
+    "limit": 2,
+    "sources": [
+     "c1"
+    ]
+   }
+  },
+  {
+   "id": 1,
+   "at": "2026-12-10T07:34:11.272Z",
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "kind": "breach-seen",
+   "message": "Stablecoins cover 1.6 months of spending; the policy asks for at least 2.",
+   "data": {
+    "key": "min_stablecoin_runway_months",
+    "sources": [
+     "c1"
+    ]
+   }
+  }
+ ],
+ "cases": [
+  {
+   "id": 1,
+   "address": "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ",
+   "breachKey": "min_stablecoin_runway_months",
+   "status": "closed",
+   "openedAt": "2026-12-10T07:39:12.192Z",
+   "updatedAt": "2026-12-10T07:54:07.249Z",
+   "proposal": {
+    "index": 5,
+    "symbol": "SOL",
+    "mint": "So11111111111111111111111111111111111111112",
+    "sellPaperUsd": 0.4311,
+    "sellAmount": 0.007020214114819856,
+    "expectedProceedsUsd": 0.4311,
+    "quotedProceedsUsd": 0.42599,
+    "memo": "Bursar: Restores the 2-month stablecoin rule at 0% price impact; the DONOTBUY alternative loses 7.05% to impact, over the 2% lim",
+    "draftedAt": "2026-12-10T07:46:43.577Z",
+    "status": "executed",
+    "url": "https://solscan.io/tx/3UfU1zFRuFoYx5YpCevwNfefN5BUQP3MzzDWatTcyV5mSAxALenY11BvfEsDRoNvVHY3SiTsS6mW37FaavJhcQZo",
+    "dryRun": false
+   }
+  }
+ ],
+ "proposal": null,
+ "attribution": "Powered by Coingecko API (https://www.coingecko.com/en/api/). Exit value and policy results are Bursar estimates.",
+ "recordedAt": "2026-12-10",
+ "note": "Recorded from the live service /api/monitor after the first full run on mainnet. Used by npm run demo."
+}
