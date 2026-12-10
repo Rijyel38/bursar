@@ -16,6 +16,8 @@ export interface BotOptions {
   reportUrl?: string;
   /** With an agent, breaches are worked on in conversation; without one, the bot only reports them. */
   agent?: Agent;
+  /** The confirmed breach currently open, if any. Used to retry when the agent could not answer. */
+  pendingBreach?: () => { key: string; summary: string } | null;
   log?: (entry: { kind: string; message: string; data?: unknown }) => void;
 }
 
@@ -91,8 +93,33 @@ export class Bot {
     }
   }
 
+  private lastRetryAt = 0;
+
+  /**
+   * If a confirmed breach never got the agent's answer (the model could not be reached),
+   * try again, at most once every five minutes.
+   */
+  async retryUnanswered(now = Date.now()): Promise<string | null> {
+    const { agent, pendingBreach } = this.options;
+    const breach = pendingBreach?.();
+    if (!agent || !breach) return null;
+    if (agent.hasOpenCase() && !agent.hasUnansweredCase()) return null;
+    if (now - this.lastRetryAt < 5 * 60_000) return null;
+    this.lastRetryAt = now;
+    try {
+      const link = this.options.reportUrl ? `\n\nFull report with sources: ${this.options.reportUrl}` : "";
+      const text = `${await agent.onBreach(breach.key, breach.summary)}${link}\n\n${ATTRIBUTION}`;
+      await this.tellSigners(text);
+      return text;
+    } catch (error) {
+      this.options.log?.({ kind: "error", message: `The agent still could not respond to the breach: ${String(error).slice(0, 200)}` });
+      return null;
+    }
+  }
+
   /** Checks an open proposal: when the signers have approved it, the agent executes it and says so. */
   async followOnce(): Promise<string | null> {
+    await this.retryUnanswered();
     const news = (await this.options.agent?.followProposal()) ?? null;
     if (news) await this.tellSigners(news);
     return news;

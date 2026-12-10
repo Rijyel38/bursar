@@ -151,6 +151,12 @@ export class Agent {
     return this.options.store.openCase(this.options.address) !== null;
   }
 
+  /** True when a case exists but the model never managed to answer, for example after an API failure. */
+  hasUnansweredCase(): boolean {
+    const active = this.options.store.openCase(this.options.address);
+    return active !== null && active.messages.length === 0;
+  }
+
   /** A breach was confirmed. Returns the message for the signers. */
   onBreach(breachKey: string, summary: string): Promise<string> {
     return this.serial(async () => {

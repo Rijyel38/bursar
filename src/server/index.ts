@@ -95,6 +95,10 @@ if (monitorAddress) {
     console.log(agent ? `The agent is on (onchain actions: ${live ? "LIVE" : "dry run"}).` : "The agent is off: set ANTHROPIC_API_KEY to turn it on.");
     bot = new Bot({
       agent,
+      pendingBreach: () => {
+        const breach = store.openBreaches(monitorAddress).find((b) => b.status === "confirmed");
+        return breach ? { key: breach.key, summary: breach.summary } : null;
+      },
       telegram: new TelegramClient(botToken),
       signers,
       latestReport: () => monitor.lastReport,
