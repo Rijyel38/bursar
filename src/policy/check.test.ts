@@ -100,3 +100,12 @@ test("a policy with a mistake is rejected with a readable message", () => {
   assert.throws(() => parsePolicy("monthly_burn_usd: 10\nrules:\n  max_single_asset_share: 4\n"), /max_single_asset_share/);
   assert.throws(() => parsePolicy("monthly_burn_usd: 10\nrules:\n  min_runwy_months: 4\n"), /unknown rule/);
 });
+
+test("the stablecoin runway rule counts only stablecoins", () => {
+  const policy = parsePolicy("monthly_burn_usd: 10\nrules:\n  min_stablecoin_runway_months: 3\n");
+  const short = checkPolicy(valuation([holding("USDC", "stablecoin", 20, 20), holding("SOL", "token", 500, 500)]), policy);
+  assert.equal(short.passed, false);
+  assert.equal(short.results[0]?.actual, 2);
+  const enough = checkPolicy(valuation([holding("USDC", "stablecoin", 30, 30)]), policy);
+  assert.equal(enough.passed, true);
+});

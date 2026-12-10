@@ -12,6 +12,8 @@ export interface Policy {
   rules: {
     /** Minimum months of runway, counted at exit value. */
     minRunwayMonths?: number;
+    /** Minimum months of spending held in stablecoins. */
+    minStablecoinRunwayMonths?: number;
     /** Largest share of the treasury's paper value one non-stablecoin asset may be (0 to 1). */
     maxSingleAssetShare?: number;
     /** Largest share of the paper value that may be unsellable (0 to 1). */
@@ -38,7 +40,7 @@ export function toPolicy(raw: unknown): Policy {
   const rules = (doc.rules ?? {}) as Record<string, unknown>;
   if (typeof rules !== "object") throw new Error('Policy: "rules" must be a list of settings.');
 
-  const known = new Set(["min_runway_months", "max_single_asset_share", "max_unsellable_share", "stablecoin_peg_band"]);
+  const known = new Set(["min_runway_months", "min_stablecoin_runway_months", "max_single_asset_share", "max_unsellable_share", "stablecoin_peg_band"]);
   for (const key of Object.keys(rules)) {
     if (!known.has(key)) throw new Error(`Policy: unknown rule "${key}".`);
   }
@@ -49,6 +51,7 @@ export function toPolicy(raw: unknown): Policy {
     horizonDays: number(doc.horizon_days ?? 30, "horizon_days", { min: 1, max: 365 }),
     rules: {
       minRunwayMonths: optional(rules.min_runway_months, "min_runway_months"),
+      minStablecoinRunwayMonths: optional(rules.min_stablecoin_runway_months, "min_stablecoin_runway_months"),
       maxSingleAssetShare: optional(rules.max_single_asset_share, "max_single_asset_share", { max: 1 }),
       maxUnsellableShare: optional(rules.max_unsellable_share, "max_unsellable_share", { max: 1 }),
       stablecoinPegBand: optional(rules.stablecoin_peg_band, "stablecoin_peg_band", { max: 1 }),

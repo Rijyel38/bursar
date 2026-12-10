@@ -80,15 +80,20 @@ export class ReportService {
     return promise;
   }
 
-  private async computeLive(address: string): Promise<Report> {
-    const { policy } = this.options;
-    const client = new CoingeckoClient({ apiKey: this.options.apiKey });
-    const valuation = await valueTreasury(client, address, {
-      exit: { ...DEFAULT_EXIT_OPTIONS, horizonDays: policy.horizonDays },
-      maxLookups: this.options.maxLookups ?? 25,
-    });
-    return { valuation, check: checkPolicy(valuation, policy), policy, evidence: client.evidence };
+  private computeLive(address: string): Promise<Report> {
+    return computeReport({ apiKey: this.options.apiKey, policy: this.options.policy, address, maxLookups: this.options.maxLookups });
   }
+}
+
+/** Values an address and checks it against a policy, with fresh data. Nothing is cached. */
+export async function computeReport(input: { apiKey: string; policy: Policy; address: string; maxLookups?: number }): Promise<Report> {
+  const { policy } = input;
+  const client = new CoingeckoClient({ apiKey: input.apiKey });
+  const valuation = await valueTreasury(client, input.address, {
+    exit: { ...DEFAULT_EXIT_OPTIONS, horizonDays: policy.horizonDays },
+    maxLookups: input.maxLookups ?? 25,
+  });
+  return { valuation, check: checkPolicy(valuation, policy), policy, evidence: client.evidence };
 }
 
 /** Simple per-key limiter: at most `limit` events per `windowMs`. */
