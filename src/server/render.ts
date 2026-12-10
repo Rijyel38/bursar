@@ -169,7 +169,7 @@ function holdingRow(row: ValuedHolding, largestPaper: number): string {
           ? "under $1, not assessed"
           : row.kind === "not-assessed"
             ? "not assessed"
-            : `${row.poolsCounted} of ${row.poolsCounted + row.poolsIgnored} pools counted`;
+            : `${row.poolsCounted} of ${row.poolsCounted + row.poolsIgnored} pools counted${row.priceSource === "pool" ? "; priced from its pool" : ""}`;
   const sources = row.sources.map((id) => `<a href="#${esc(id)}">${esc(id)}</a>`).join("");
   return `<tr>
   <td class="sym">${esc(row.holding.symbol)}</td>

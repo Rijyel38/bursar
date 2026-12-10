@@ -23,6 +23,11 @@ export interface ValuedHolding {
   /** Pools that counted toward the exit value, and how many were left out. */
   poolsCounted: number;
   poolsIgnored: number;
+  /**
+   * Where the paper price came from. "pool" means Coingecko's wallet data had no price,
+   * so Bursar used the price in the token's deepest trusted pool.
+   */
+  priceSource: "wallet" | "pool" | null;
   /** Evidence ids behind this row. */
   sources: string[];
 }
@@ -60,24 +65,29 @@ export async function valueTreasury(
   const valued: ValuedHolding[] = [];
   let lookups = 0;
 
-  for (const holding of holdings) {
-    const paperUsd = holding.valueUsd ?? 0;
-    const base = { holding, paperUsd, estimate: null, poolsCounted: 0, poolsIgnored: 0, sources: [holding.source] };
+  for (const listed of holdings) {
+    let holding = listed;
+    let priceSource: ValuedHolding["priceSource"] = holding.valueUsd === null ? null : "wallet";
+    const row = () => ({
+      holding,
+      paperUsd: holding.valueUsd ?? 0,
+      estimate: null,
+      poolsCounted: 0,
+      poolsIgnored: 0,
+      priceSource,
+      sources: [holding.source],
+    });
 
-    if (holding.valueUsd === null) {
-      valued.push({ ...base, kind: "unpriced", exitUsd: 0 });
+    if (STABLECOIN_MINTS.has(holding.mint) && holding.valueUsd !== null) {
+      valued.push({ ...row(), kind: "stablecoin", exitUsd: holding.valueUsd });
       continue;
     }
-    if (STABLECOIN_MINTS.has(holding.mint)) {
-      valued.push({ ...base, kind: "stablecoin", exitUsd: paperUsd });
-      continue;
-    }
-    if (paperUsd < dustUsd) {
-      valued.push({ ...base, kind: "dust", exitUsd: 0 });
+    if (holding.valueUsd !== null && holding.valueUsd < dustUsd) {
+      valued.push({ ...row(), kind: "dust", exitUsd: 0 });
       continue;
     }
     if (lookups >= maxLookups) {
-      valued.push({ ...base, kind: "not-assessed", exitUsd: 0 });
+      valued.push({ ...row(), kind: holding.valueUsd === null ? "unpriced" : "not-assessed", exitUsd: 0 });
       continue;
     }
 
@@ -86,6 +96,27 @@ export async function valueTreasury(
     // Only pools where the seller would receive a sound asset count.
     const trusted = allPools.filter((p) => TRUSTED_COUNTER_MINTS.has(p.counter.mint) && p.counter.mint !== holding.mint);
     const withComposition = await addComposition(client, trusted);
+    const sources = [...new Set([holding.source, ...allPools.flatMap((p) => p.sources), ...withComposition.flatMap((p) => p.sources)])];
+
+    if (holding.valueUsd === null) {
+      // New or very thin tokens can be missing a price in the wallet data while their
+      // pool already has one. Use the pool holding the most of the sound asset.
+      const priced = withComposition
+        .filter((p) => p.ownPriceUsd !== null && p.ownPriceUsd > 0)
+        .sort((a, b) => (b.counterLiquidityUsd ?? 0) - (a.counterLiquidityUsd ?? 0))[0];
+      if (!priced) {
+        valued.push({ ...row(), kind: "unpriced", exitUsd: 0, poolsIgnored: allPools.length, sources });
+        continue;
+      }
+      const priceUsd = priced.ownPriceUsd as number;
+      holding = { ...holding, priceUsd, valueUsd: holding.balance * priceUsd };
+      priceSource = "pool";
+      if ((holding.valueUsd as number) < dustUsd) {
+        valued.push({ ...row(), kind: "dust", exitUsd: 0, sources });
+        continue;
+      }
+    }
+    const paperUsd = holding.valueUsd as number;
 
     const exitPools: ExitPool[] = [];
     for (const pool of withComposition) {
@@ -108,7 +139,8 @@ export async function valueTreasury(
       estimate,
       poolsCounted: exitPools.length,
       poolsIgnored: allPools.length - exitPools.length,
-      sources: [...new Set([holding.source, ...withComposition.flatMap((p) => p.sources)])],
+      priceSource,
+      sources,
     });
   }
 

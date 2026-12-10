@@ -26,7 +26,7 @@ function row(symbol: string, kind: ValuedHolding["kind"], paperUsd: number, exit
     change24hPercent: 0,
     source: "c1",
   };
-  return { holding, kind, paperUsd, exitUsd, estimate: null, poolsCounted: 1, poolsIgnored: 0, sources: ["c1"] };
+  return { holding, kind, paperUsd, exitUsd, estimate: null, poolsCounted: 1, poolsIgnored: 0, priceSource: "wallet", sources: ["c1"] };
 }
 
 function report(address: string, holdings: ValuedHolding[]): Report {

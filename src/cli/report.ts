@@ -41,7 +41,7 @@ for (const row of valuation.holdings) {
       (row.kind === "not-assessed" ? "not assessed" : usd(row.exitUsd)).padStart(14),
       (row.kind === "not-assessed" || row.paperUsd <= 0 ? "-" : pct(1 - row.exitUsd / row.paperUsd)).padStart(9),
       note.padStart(7),
-      ` [${row.sources.join(",")}]`,
+      ` [${row.sources.join(",")}]${row.priceSource === "pool" ? " (priced from its pool)" : ""}`,
     ].join(""),
   );
 }
