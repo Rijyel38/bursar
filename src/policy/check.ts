@@ -4,7 +4,7 @@ import type { TreasuryValuation, ValuedHolding } from "../valuation/treasury.js"
 import { runwayMonths } from "../valuation/treasury.js";
 import type { Policy } from "./policy.js";
 
-export type RuleId = "min_runway_months" | "max_single_asset_share" | "max_unsellable_share" | "stablecoin_peg_band";
+export type RuleId = "min_runway_months" | "min_stablecoin_runway_months" | "max_single_asset_share" | "max_unsellable_share" | "stablecoin_peg_band";
 
 export interface RuleResult {
   rule: RuleId;
@@ -48,6 +48,18 @@ export function checkPolicy(valuation: TreasuryValuation, policy: Policy): Polic
       limit: rules.minRunwayMonths,
       summary: `Runway at exit value is ${months(exitRunwayMonths)} (on paper: ${months(paperRunwayMonths)}); the policy asks for at least ${rules.minRunwayMonths}.`,
       sources: allSources(valuation.holdings),
+    });
+  }
+
+  if (rules.minStablecoinRunwayMonths !== undefined) {
+    const stableMonths = runwayMonths(valuation.stablecoinUsd, policy.monthlyBurnUsd);
+    results.push({
+      rule: "min_stablecoin_runway_months",
+      passed: stableMonths >= rules.minStablecoinRunwayMonths,
+      actual: stableMonths,
+      limit: rules.minStablecoinRunwayMonths,
+      summary: `Stablecoins cover ${months(stableMonths)} of spending; the policy asks for at least ${rules.minStablecoinRunwayMonths}.`,
+      sources: allSources(valuation.holdings.filter((h) => h.kind === "stablecoin")),
     });
   }
 

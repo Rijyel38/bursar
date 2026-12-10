@@ -1,0 +1,17 @@
+# Policy for Bursar's own demo treasury (a Squads vault holding a few dollars).
+# The numbers are scaled down to match: a "month" of spending is one dollar.
+
+name: Bursar demo treasury policy
+
+# What this treasury spends each month, in USD.
+monthly_burn_usd: 1
+
+# Days over which holdings may be sold when estimating what they are really worth.
+horizon_days: 30
+
+rules:
+  # At least this many months of runway, counted at exit value.
+  min_runway_months: 12
+
+  # At least this many months of spending held in stablecoins.
+  min_stablecoin_runway_months: 2

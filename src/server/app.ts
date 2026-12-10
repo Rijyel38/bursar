@@ -23,6 +23,8 @@ export interface AppOptions {
   /** New (uncached) reports allowed per visitor in each window. */
   rateLimit?: { limit: number; windowMs: number };
   startedAt?: Date;
+  /** State of the treasury monitor, when one is running. */
+  monitorStatus?: () => unknown;
 }
 
 export function createApp(options: AppOptions): Hono {
@@ -37,6 +39,11 @@ export function createApp(options: AppOptions): Hono {
   app.get("/health", (c) => c.json({ ok: true, startedAt: startedAt.toISOString() }));
 
   app.get("/", (c) => c.html(renderHome({ presets })));
+
+  // What the monitor has seen lately: checks, breaches and its decision log.
+  app.get("/api/monitor", (c) =>
+    options.monitorStatus ? c.json(options.monitorStatus()) : c.json({ error: "No monitor is running on this deployment." }, 404),
+  );
 
   // Metadata for the disclosed test token used in the demo treasury. Wallets and
   // explorers read this file, so the warning travels with the token.
