@@ -22,6 +22,10 @@ const usd = (n: number) =>
 const pct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 const config = loadConfig();
+if (!config.coingeckoApiKey) {
+  console.error("COINGECKO_API_KEY is not set. Copy .env.example to .env and add your Coingecko API key (Analyst plan or above).");
+  process.exit(1);
+}
 const client = new CoingeckoClient({ apiKey: config.coingeckoApiKey });
 const horizonDays = Number(flag("horizon") ?? DEFAULT_EXIT_OPTIONS.horizonDays);
 const valuation = await valueTreasury(client, address, { exit: { ...DEFAULT_EXIT_OPTIONS, horizonDays } });

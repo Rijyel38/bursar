@@ -16,7 +16,7 @@ const config = loadConfig();
 const address = process.env.MONITOR_ADDRESS || "Bqidbny5h6vmKU8yWsDygKrPkdzorAjYdBHmJRrxM6sJ";
 if (!config.coingeckoApiKey || !process.env.ANTHROPIC_API_KEY) throw new Error("Needs COINGECKO_API_KEY and ANTHROPIC_API_KEY.");
 const policy = loadPolicy(process.env.MONITOR_POLICY_PATH || "./policies/demo-vault.yaml");
-const invoiceUsd = Number(process.env.DRYRUN_INVOICE_USD || 2);
+const invoiceUsd = Number(process.env.DRYRUN_INVOICE_USD || 1);
 
 const live = await computeReport({ apiKey: config.coingeckoApiKey, policy, address });
 
