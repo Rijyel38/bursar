@@ -1,9 +1,10 @@
 // The Telegram side of Bursar: tells signers about breaches and answers them.
 // Only people on the signer list get anything but a refusal.
+import type { Agent } from "../agent/agent.js";
 import type { MonitorEvent } from "../monitor/monitor.js";
 import type { Report } from "../server/report-service.js";
 import type { IncomingMessage, TelegramClient } from "./client.js";
-import { eventText, HELP, NOT_A_SIGNER, statusText } from "./messages.js";
+import { ATTRIBUTION, eventText, HELP, NOT_A_SIGNER, statusText } from "./messages.js";
 import { findSigner, type Signer } from "./signers.js";
 
 export interface BotOptions {
@@ -13,6 +14,8 @@ export interface BotOptions {
   latestReport: () => Report | null;
   /** Public address of the report page for the monitored treasury. */
   reportUrl?: string;
+  /** With an agent, breaches are worked on in conversation; without one, the bot only reports them. */
+  agent?: Agent;
   log?: (entry: { kind: string; message: string; data?: unknown }) => void;
 }
 
@@ -23,7 +26,18 @@ export class Bot {
 
   /** Tells every signer about a monitor event. One failed delivery does not block the others. */
   async announce(event: MonitorEvent): Promise<void> {
-    const text = eventText(event, this.options.reportUrl);
+    let text = eventText(event, this.options.reportUrl);
+    const { agent } = this.options;
+    if (agent && event.type === "breach-resolved") agent.closeCase();
+    if (agent && event.type === "breach-confirmed") {
+      try {
+        const link = this.options.reportUrl ? `\n\nFull report with sources: ${this.options.reportUrl}` : "";
+        text = `${await agent.onBreach(event.breach.key, event.result.summary)}${link}\n\n${ATTRIBUTION}`;
+      } catch (error) {
+        // The signers still hear about the breach if the model cannot be reached.
+        this.options.log?.({ kind: "error", message: `The agent could not respond to the breach: ${String(error)}` });
+      }
+    }
     // Two signer roles can belong to one person; message each chat once.
     for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
       try {
@@ -48,7 +62,22 @@ export class Bot {
       const report = this.options.latestReport();
       reply = report ? statusText(report, this.options.reportUrl) : "The first check has not finished yet. Try again in a minute.";
     } else {
-      reply = HELP;
+      let answer: string | null = null;
+      try {
+        answer = (await this.options.agent?.onSignerMessage(signer.label, message.text)) ?? null;
+      } catch {
+        answer = "I could not work on that just now. Nothing has been changed. Please try again in a minute.";
+      }
+      reply = answer ?? HELP;
+      // Other signers see what was asked and what Bursar answered.
+      if (answer) {
+        for (const chatId of new Set(this.options.signers.map((s) => s.telegramId))) {
+          if (chatId === message.chatId) continue;
+          await this.options.telegram
+            .sendMessage(chatId, `${signer.label} wrote: ${message.text.slice(0, 500)}\n\nBursar replied:\n${answer}`)
+            .catch(() => undefined);
+        }
+      }
     }
     await this.options.telegram.sendMessage(message.chatId, reply);
     return reply;

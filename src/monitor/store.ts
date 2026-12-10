@@ -47,6 +47,20 @@ export interface LogRow {
   data: unknown;
 }
 
+/** One breach being worked on with the signers: the conversation and the proposal it led to. */
+export interface CaseRow {
+  id: number;
+  address: string;
+  breachKey: string;
+  status: "open" | "closed";
+  openedAt: string;
+  updatedAt: string;
+  /** The conversation with the model, exactly as sent and received. Only ever appended to. */
+  messages: unknown[];
+  /** The current draft or active proposal, if any. */
+  proposal: unknown | null;
+}
+
 export class Store {
   private readonly db: DatabaseSync;
 
@@ -70,6 +84,12 @@ export class Store {
         summary TEXT NOT NULL, actual REAL NOT NULL, lim REAL NOT NULL
       );
       CREATE INDEX IF NOT EXISTS breaches_open ON breaches (address, key, status);
+      CREATE TABLE IF NOT EXISTS cases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        address TEXT NOT NULL, breach_key TEXT NOT NULL, status TEXT NOT NULL,
+        opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        messages TEXT NOT NULL DEFAULT '[]', proposal TEXT
+      );
       CREATE TABLE IF NOT EXISTS log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         at TEXT NOT NULL, address TEXT NOT NULL, kind TEXT NOT NULL, message TEXT NOT NULL, data TEXT
@@ -184,6 +204,40 @@ export class Store {
     if (!entries.length) return;
     const sets = entries.map(([key]) => `${columns[key]} = ?`).join(", ");
     this.db.prepare(`UPDATE breaches SET ${sets} WHERE id = ?`).run(...entries.map(([, value]) => value as string | number | null), id);
+  }
+
+  // ---------- cases ----------
+
+  private toCase(r: Record<string, unknown>): CaseRow {
+    return {
+      id: r.id as number,
+      address: r.address as string,
+      breachKey: r.breach_key as string,
+      status: r.status as CaseRow["status"],
+      openedAt: r.opened_at as string,
+      updatedAt: r.updated_at as string,
+      messages: JSON.parse(r.messages as string) as unknown[],
+      proposal: r.proposal ? (JSON.parse(r.proposal as string) as unknown) : null,
+    };
+  }
+
+  /** The case being worked on for this treasury, if there is one. One at a time. */
+  openCase(address: string): CaseRow | null {
+    const row = this.db.prepare("SELECT * FROM cases WHERE address = ? AND status = 'open' ORDER BY id DESC LIMIT 1").get(address);
+    return row ? this.toCase(row) : null;
+  }
+
+  createCase(address: string, breachKey: string, at: string): CaseRow {
+    const result = this.db
+      .prepare("INSERT INTO cases (address, breach_key, status, opened_at, updated_at) VALUES (?,?,'open',?,?)")
+      .run(address, breachKey, at, at);
+    return this.toCase(this.db.prepare("SELECT * FROM cases WHERE id = ?").get(result.lastInsertRowid) as Record<string, unknown>);
+  }
+
+  saveCase(row: Pick<CaseRow, "id" | "status" | "messages" | "proposal">, at: string): void {
+    this.db
+      .prepare("UPDATE cases SET status = ?, messages = ?, proposal = ?, updated_at = ? WHERE id = ?")
+      .run(row.status, JSON.stringify(row.messages), row.proposal === null ? null : JSON.stringify(row.proposal), at, row.id);
   }
 
   // ---------- decision log ----------
