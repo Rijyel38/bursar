@@ -8,6 +8,7 @@ import { TEST_TOKEN_DISCLOSURE } from "../demo.js";
 import type { RuleResult } from "../policy/check.js";
 import type { ValuedHolding } from "../valuation/treasury.js";
 import type { Report } from "./report-service.js";
+import { renderProposal } from "./render-proposal.js";
 
 export function esc(value: unknown): string {
   return String(value)
@@ -285,6 +286,8 @@ ${
 <span class="verdict ${check.passed ? "pass" : "fail"}">${check.passed ? "Within policy" : "Outside policy"}</span>
 <p class="small">Runway on paper: <b>${months(check.paperRunwayMonths)}</b>. Runway at exit value: <b>${months(check.exitRunwayMonths)}</b>.</p>
 <ul class="rules">${check.results.map(ruleItem).join("")}</ul>
+
+${renderProposal(report)}
 
 <h2>Holdings</h2>
 <div class="legend"><span><i style="background:var(--paper)"></i>Paper value</span><span><i style="background:var(--exit)"></i>Exit value</span></div>

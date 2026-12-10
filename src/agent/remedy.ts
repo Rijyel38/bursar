@@ -49,7 +49,7 @@ export interface SaleOutcome {
   sources: string[];
 }
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const percent = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 const sellable = (row: ValuedHolding) => row.kind === "token" && row.paperUsd > 0 && (row.holding.priceUsd ?? 0) > 0;
