@@ -182,6 +182,7 @@ ${
 <p class="livehead"><span class="verdict ${agent.verdict.ok ? "pass" : "fail"}">${esc(agent.verdict.text)}</span> Live on Solana mainnet, watching <a class="addr" href="/report/${esc(agent.address)}">${esc(shortAddress(agent.address))}</a> every ${esc(agent.intervalMinutes)} minutes.</p>
 ${agent.latestCaseHtml ? `<p><span class="small">Latest case:</span> ${agent.latestCaseHtml}</p>` : `<p class="small">No policy breach has been confirmed yet.</p>`}
 <p><a class="cta" href="/agent">See every case, message and transaction</a></p>
+<p class="small">Hackathon demo video (2:45): <a href="https://youtu.be/qw5FrReRjgo">youtu.be/qw5FrReRjgo</a> · Code: <a href="https://github.com/Rijyel38/bursar">github.com/Rijyel38/bursar</a></p>
 </div>`
         : ""
     }
