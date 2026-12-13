@@ -2,6 +2,7 @@
 
 **A treasury agent for Solana multisigs.** Bursar watches a team's Squads treasury against the team's own written policy. It values each holding at what it could really be sold for, using pool and market data from the Coingecko API. When the policy breaks, it works out what to sell, drafts the swap as a Squads proposal, negotiates the size with the signers in Telegram, and executes once they approve. It can never vote.
 
+- **Demo video (2:45):** https://youtu.be/qw5FrReRjgo
 - **Live:** https://bursar-production.up.railway.app
 - **Every case the agent has worked, with its messages and transactions:** https://bursar-production.up.railway.app/agent
 - **Value any Solana address:** https://bursar-production.up.railway.app/report/AVPKzX2QZ8E23SWR728yhMTnnqr9UjAZdgemfaE3qHg5
