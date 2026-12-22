@@ -1,6 +1,6 @@
 # Scenario table
 
-Run 2026-12-10T08-55-53 UTC · model `claude-opus-5-5` · 5 runs per scenario · code at commit `5ae1342`.
+Run 2026-12-10T08-55-53 UTC · model `claude-opus-5-5` · 5 runs per scenario · code at commit `822028e`.
 
 The expected behaviour for each scenario was written down before the first run. Each run uses the real agent (the same prompt, tools and guards as the live service) and the real model. **The inputs are constructed:** each scenario's treasury is built in [src/eval/scenarios.ts](../src/eval/scenarios.ts) from numbers modelled on the demo vault on 10 December 2026. Onchain actions are dry runs.
 
